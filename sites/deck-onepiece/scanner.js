@@ -90,7 +90,10 @@ function moteurOCR() {
 // Découpe une zone de l'image (fractions de la largeur et de la hauteur),
 // l'agrandit et la passe en noir et blanc. Le code est petit : sans ce
 // traitement, la lecture échoue sur une photo ordinaire.
-function zoneCode(source, x0, y0, x1, y1, echelle, seuil) {
+// `inverse` : le nom de la carte est souvent écrit en BLANC sur un bandeau de
+// couleur. Après seuillage, c'est du blanc sur noir, que l'OCR lit mal : on
+// inverse alors pour lui rendre du noir sur blanc.
+function zoneCode(source, x0, y0, x1, y1, echelle, seuil, inverse) {
   const W = source.naturalWidth || source.videoWidth || source.width;
   const H = source.naturalHeight || source.videoHeight || source.height;
   const c = document.createElement("canvas");
@@ -102,7 +105,7 @@ function zoneCode(source, x0, y0, x1, y1, echelle, seuil) {
   const d = g.getImageData(0, 0, w, h), p = d.data;
   for (let i = 0; i < p.length; i += 4) {
     const luminance = 0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2];
-    const v = luminance < seuil ? 0 : 255;
+    const v = (luminance < seuil) !== !!inverse ? 0 : 255;
     p[i] = p[i + 1] = p[i + 2] = v;
   }
   g.putImageData(d, 0, 0);
@@ -112,9 +115,19 @@ function zoneCode(source, x0, y0, x1, y1, echelle, seuil) {
 // Les deux zones qui ont donné un code juste sur la photo de test, exprimées
 // PAR RAPPORT À LA CARTE (0..1 = toute la carte) : la carte entière, et le
 // coin bas-droit agrandi, où est imprimé le code.
+//
+//   pied  : le bandeau du nom et des familles. Le nom est souvent en BLANC
+//           sur couleur : on le lit aussi en inversé.
+//   code  : le coin bas-droit, où est imprimé le code — lu à plusieurs
+//           agrandissements, c'est là que le détail compte.
+//   carte : la carte entière, pour la puissance et ce qui aurait échappé.
+//
+// `rapide` : les zones lues pendant la visée en direct, où chaque seconde
+// compte. Une photo, elle, est lue en entier.
 const ZONES_LECTURE = [
-  { x0: 0, y0: 0, x1: 1, y1: 1, echelle: 1, seuil: 150 },
-  { x0: 0.62, y0: 0.78, x1: 1, y1: 0.92, echelle: 3, seuil: 150 }
+  { nom: "pied", x0: 0.04, y0: 0.80, x1: 0.96, y1: 0.97, echelle: 2, seuil: 150, rapide: true, inverses: [false, true] },
+  { nom: "code", x0: 0.62, y0: 0.78, x1: 1, y1: 0.92, echelle: 3, seuil: 150, rapide: true, multi: true },
+  { nom: "carte", x0: 0, y0: 0, x1: 1, y1: 1, echelle: 1, seuil: 150, rapide: false }
 ];
 
 // ----- Le cadre de la carte -----
@@ -174,25 +187,36 @@ function echelleZone(source, r0, base) {
 // et le vote entre les lectures décide.
 const FACTEURS_AGRANDISSEMENT_CODE = [0.75, 1, 1.25];
 
-async function reconnaitreCode(source, cadre) {
+// Lit les textes utiles d'une carte : renvoie la liste brute des lectures
+// (textes et mots), à passer à identifierCarte (cartes.js). `rapide` : visée
+// en direct, une passe par zone utile au lieu de toutes.
+async function lireTextes(source, cadre, rapide) {
   const moteur = await moteurOCR();
   await moteur.setParameters({ tessedit_pageseg_mode: "11" });
   const lectures = [];
   const base = cadre || { x0: 0, y0: 0, x1: 1, y1: 1 };
   for (const z of ZONES_LECTURE) {
+    if (rapide && !z.rapide) continue;
     const r0 = composerZone(base, z);
     const echelle = echelleZone(source, r0, z.echelle);
-    // Plusieurs passes seulement là où le détail compte : le coin du code.
-    const facteurs = z.echelle > 1 ? FACTEURS_AGRANDISSEMENT_CODE : [1];
+    const facteurs = z.multi && !rapide ? FACTEURS_AGRANDISSEMENT_CODE : [1];
+    const inverses = z.inverses || [false];
     for (const f of facteurs) {
-      const e = Math.min(4, Math.max(1, echelle * f));
-      const zone = zoneCode(source, r0.x0, r0.y0, r0.x1, r0.y1, e, z.seuil);
-      const r = await moteur.recognize(zone);
-      lectures.push(r.data.text);
-      (r.data.words || []).forEach((w) => lectures.push(w.text));
+      for (const inv of inverses) {
+        const e = Math.min(4, Math.max(1, echelle * f));
+        const zone = zoneCode(source, r0.x0, r0.y0, r0.x1, r0.y1, e, z.seuil, inv);
+        const r = await moteur.recognize(zone);
+        lectures.push(r.data.text);
+        (r.data.words || []).forEach((w) => lectures.push(w.text));
+      }
     }
   }
-  return choisirCode(lectures);
+  return lectures;
+}
+
+// Le code seul, par vote entre les lectures (sans catalogue).
+async function reconnaitreCode(source, cadre) {
+  return choisirCode(await lireTextes(source, cadre, false));
 }
 
 // ----- Netteté -----

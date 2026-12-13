@@ -3,112 +3,129 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0d2238">
+<meta name="theme-color" content="#2a1a0c">
 <title>Deck OnePiece</title>
 <link rel="stylesheet" href="../../polices/polices.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
+<!-- Pavillon : un crâne coiffé d'un chapeau de paille, dessiné ici. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="pavillon" viewBox="0 0 64 64">
+      <path d="M8 54L56 14M8 14l48 40" stroke="#f4ead2" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="8" cy="54" r="4" fill="#f4ead2"/><circle cx="56" cy="54" r="4" fill="#f4ead2"/>
+      <circle cx="8" cy="14" r="4" fill="#f4ead2"/><circle cx="56" cy="14" r="4" fill="#f4ead2"/>
+      <path d="M32 18c-10 0-17 6.6-17 15.4 0 5.4 2.7 9.4 6.8 11.8V49c0 2 1.4 3.3 3.3 3.3h1.9v3.4h3.4v-3.4h3.2v3.4H37v-3.4h1.9c1.9 0 3.3-1.4 3.3-3.3v-3.8c4.1-2.4 6.8-6.4 6.8-11.8C49 24.6 42 18 32 18z" fill="#f4ead2"/>
+      <ellipse cx="25.5" cy="34" rx="4.4" ry="4.8" fill="#2a1a0c"/>
+      <ellipse cx="38.5" cy="34" rx="4.4" ry="4.8" fill="#2a1a0c"/>
+      <path d="M30 41.5h4l-2 3z" fill="#2a1a0c"/>
+      <!-- Le chapeau de paille : bord, calotte, ruban rouge -->
+      <ellipse cx="32" cy="22" rx="24" ry="5.5" fill="#e9b949"/>
+      <path d="M19 22c0-8 5.8-13 13-13s13 5 13 13z" fill="#f2c94c"/>
+      <path d="M19.4 19.2h25.2v3.6H19.4z" fill="#c0392b"/>
+    </symbol>
+  </defs>
+</svg>
+
 <header class="entete">
-  <a class="retour" href="../../tableau-de-bord.html" aria-label="Retour au tableau de bord">⚓</a>
+  <a class="retour" href="../../tableau-de-bord.html" aria-label="Retour au tableau de bord">‹</a>
+  <svg class="pavillon" aria-hidden="true"><use href="#pavillon"/></svg>
   <div class="titre-entete">
-    <!-- Tête de mort (Jolly Roger) : dessinée ici, pas reprise d'un visuel officiel. -->
-    <svg class="jolly" viewBox="0 0 48 48" aria-hidden="true">
-      <path d="M24 5c-8.3 0-14 5.6-14 13.2 0 4.6 2.2 8 5.6 10.1V32c0 1.6 1.2 2.8 2.8 2.8h1.6v3h3v-3h2.4v3h3v-3h1.6c1.6 0 2.8-1.2 2.8-2.8v-3.7c3.4-2.1 5.6-5.5 5.6-10.1C38 10.6 32.3 5 24 5z"/>
-      <circle cx="18.5" cy="19" r="3.6" class="trou"/>
-      <circle cx="29.5" cy="19" r="3.6" class="trou"/>
-      <path d="M22.4 26.6h3.2l-1.6 2.4z" class="trou"/>
-      <path d="M9 41l30-30" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/>
-      <path d="M39 41L9 11" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/>
-    </svg>
-    <div>
-      <h1>Deck OnePiece</h1>
-      <p class="sous-titre">Le carnet de bord de l'équipage</p>
-    </div>
+    <h1>Deck <span>OnePiece</span></h1>
+    <p class="sous-titre" id="sousTitre">Le carnet de bord de l'équipage</p>
   </div>
 </header>
 
-<nav class="onglets" role="tablist" aria-label="Sections">
-  <button type="button" role="tab" class="onglet actif" data-vue="scanner" aria-selected="true">🔭 Repérer</button>
-  <button type="button" role="tab" class="onglet" data-vue="collection" aria-selected="false">📦 Le trésor</button>
-  <button type="button" role="tab" class="onglet" data-vue="deck" aria-selected="false">⚓ Mon deck</button>
-</nav>
-
 <main class="contenu">
 
-  <!-- ===== Repérer une carte ===== -->
-  <section id="vue-scanner" class="vue" role="tabpanel">
-    <p class="aide">
-      Place la carte dans le cadre, le code en bas à droite bien visible (par exemple
-      <code>OP18-044</code>), et tiens le téléphone stable.
-    </p>
-
-    <div class="cadre-camera" id="cadreCamera">
+  <!-- ===== Longue-vue : repérer une carte ===== -->
+  <section id="vue-scanner" class="vue vue-scanner" aria-label="Scanner une carte">
+    <div class="longue-vue" id="cadreCamera">
       <video id="flux" playsinline muted hidden></video>
       <div class="guide" id="guide" hidden>
-        <span class="guide-etiquette">Carte ici</span>
-        <span class="guide-zone" aria-hidden="true">code</span>
+        <span class="guide-coin hg"></span><span class="guide-coin hd"></span>
+        <span class="guide-coin bg"></span><span class="guide-coin bd"></span>
+        <span class="balayage" aria-hidden="true"></span>
       </div>
-      <p id="pasDeCamera" class="note">La caméra n'est pas ouverte.</p>
+      <div class="accueil-scan" id="pasDeCamera">
+        <svg class="pavillon-grand" aria-hidden="true"><use href="#pavillon"/></svg>
+        <p class="accueil-titre">Repère une carte</p>
+        <p class="accueil-texte">Ouvre la longue-vue et place la carte dans le cadre : elle est reconnue toute seule.</p>
+        <button type="button" class="bouton sceau" id="btnCamera">Ouvrir la longue-vue</button>
+      </div>
     </div>
-    <p id="aideCamera" class="note petit" hidden>Touche la carte à l'écran pour faire le point sur le code.</p>
 
-    <div class="actions-scan">
-      <button type="button" class="bouton principal" id="btnCamera">Ouvrir la caméra</button>
-      <button type="button" class="bouton principal" id="btnCapturer" hidden>Lire cette carte</button>
-      <label class="bouton secondaire fichier">
-        Prendre une photo
+    <p id="etatScan" class="etat-scan" aria-live="polite"></p>
+
+    <div class="barre-scan">
+      <label class="bouton-rond" title="Prendre une photo avec l'appareil photo">
+        <span aria-hidden="true">📷</span><span class="legende">Photo</span>
         <input type="file" id="fichierPhoto" accept="image/*" capture="environment">
       </label>
+      <button type="button" class="declencheur" id="btnCapturer" aria-label="Lire la carte maintenant" disabled>
+        <svg aria-hidden="true"><use href="#pavillon"/></svg>
+      </button>
+      <button type="button" class="bouton-rond" id="btnRecherche" title="Chercher par code ou par nom">
+        <span aria-hidden="true">🔎</span><span class="legende">Chercher</span>
+      </button>
     </div>
 
-    <form id="formCode" class="saisie-code">
-      <label for="champCode">Ou saisis le code gravé sur la carte</label>
+    <form id="formCode" class="recherche" hidden>
+      <label for="champCode">Code ou nom de la carte</label>
       <div class="ligne-saisie">
-        <input type="text" id="champCode" placeholder="OP18-044" autocomplete="off" autocapitalize="characters" spellcheck="false">
-        <button type="submit" class="bouton secondaire">Vérifier</button>
+        <input type="search" id="champCode" placeholder="OP18-044 ou Luffy" autocomplete="off" spellcheck="false" enterkeyhint="search">
+        <button type="submit" class="bouton sceau petit">Ok</button>
       </div>
+      <ul class="suggestions" id="suggestions"></ul>
     </form>
 
     <p id="messageScan" class="message" aria-live="polite"></p>
-
-    <section id="resultat" class="resultat" hidden aria-live="polite">
-      <div class="code-lu" id="codeLu"></div>
-      <p id="statutCarte" class="statut"></p>
-
-      <label class="champ-nom">Nom de la carte <span class="facultatif">(facultatif)</span>
-        <input type="text" id="champNom" maxlength="80" placeholder="Mr Beans et Miss Catharina">
-      </label>
-
-      <div class="actions-resultat">
-        <button type="button" class="bouton principal" id="btnPlusCollection">+1 au trésor</button>
-        <button type="button" class="bouton principal" id="btnAjouterDeck">Embarquer dans le deck</button>
-      </div>
-      <p id="noteDeck" class="note"></p>
-    </section>
   </section>
 
   <!-- ===== Le trésor (collection) ===== -->
-  <section id="vue-collection" class="vue" role="tabpanel" hidden>
-    <div class="bilan" id="bilanCollection"></div>
-    <input type="search" id="filtreCollection" class="filtre" placeholder="Chercher un code ou un nom" aria-label="Rechercher dans le trésor">
-    <ul class="liste" id="listeCollection"></ul>
+  <section id="vue-collection" class="vue" hidden aria-label="Mon trésor">
+    <div class="tableau-bord" id="bilanCollection"></div>
+    <input type="search" id="filtreCollection" class="filtre" placeholder="Chercher dans le trésor" aria-label="Chercher dans le trésor">
+    <div class="pastilles-couleur" id="couleursCollection" role="group" aria-label="Filtrer par couleur"></div>
+    <ul class="mur" id="listeCollection"></ul>
   </section>
 
-  <!-- ===== Mon deck ===== -->
-  <section id="vue-deck" class="vue" role="tabpanel" hidden>
-    <div class="bilan" id="bilanDeck"></div>
+  <!-- ===== Le deck ===== -->
+  <section id="vue-deck" class="vue" hidden aria-label="Mon deck">
+    <div class="tableau-bord" id="bilanDeck"></div>
     <div class="barre" aria-hidden="true"><div class="remplissage" id="remplissageDeck"></div></div>
     <p id="avertissementDeck" class="avertissement" hidden></p>
-    <ul class="liste" id="listeDeck"></ul>
+    <ul class="mur" id="listeDeck"></ul>
   </section>
 
 </main>
 
+<!-- ===== Avis de recherche : la fiche d'une carte ===== -->
+<div class="voile" id="voile" hidden></div>
+<section class="feuille" id="feuille" hidden role="dialog" aria-modal="true" aria-labelledby="ficheNom">
+  <button type="button" class="poignee" id="btnFermerFiche" aria-label="Fermer la fiche"></button>
+  <div class="feuille-contenu" id="feuilleContenu"></div>
+</section>
+
+<!-- ===== Barre du bas : à portée de pouce ===== -->
+<nav class="pont" role="tablist" aria-label="Sections">
+  <button type="button" role="tab" class="onglet actif" data-vue="scanner" aria-selected="true">
+    <span class="icone" aria-hidden="true">🔭</span><span>Repérer</span>
+  </button>
+  <button type="button" role="tab" class="onglet" data-vue="collection" aria-selected="false">
+    <span class="icone" aria-hidden="true">💰</span><span>Trésor</span><span class="compteur" id="compteurTresor"></span>
+  </button>
+  <button type="button" role="tab" class="onglet" data-vue="deck" aria-selected="false">
+    <span class="icone" aria-hidden="true">⚓</span><span>Deck</span><span class="compteur" id="compteurDeck"></span>
+  </button>
+</nav>
+
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="script.js"></script>
 <script src="scanner.js"></script>
+<script src="cartes.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
