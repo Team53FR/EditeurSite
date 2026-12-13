@@ -234,13 +234,21 @@ function occupe(actif) {
   document.body.classList.toggle("occupe", actif);
 }
 
-async function lireDepuis(source) {
+// En dessous de ce score (variance du laplacien, voir mesurerNettete), la
+// lecture est presque toujours vouée à l'échec. Calibré sur une photo nette de
+// carte : voir le banc de test.
+const SEUIL_NETTETE = 120;
+
+async function lireDepuis(source, cadre) {
   occupe(true);
   dire("Lecture de la carte… (la première fois, le lecteur se charge)");
   try {
-    const r = await reconnaitreCode(source);
+    if (mesurerNettete(source, cadre) < SEUIL_NETTETE) {
+      dire("Image un peu floue. Tiens le téléphone stable, rapproche-toi du code, puis tape sur la carte pour faire le point.", "attention");
+    }
+    const r = await reconnaitreCode(source, cadre);
     if (!r) {
-      dire("Je n'arrive pas à lire le code. Rapproche-toi, améliore la lumière et évite les reflets, ou saisis le code à la main.", "erreur");
+      dire("Je n'arrive pas à lire le code. Améliore la lumière, évite les reflets, cadre bien la carte ou saisis le code à la main.", "erreur");
       return;
     }
     afficherCode(r.code, r.votes);
@@ -251,26 +259,96 @@ async function lireDepuis(source) {
   }
 }
 
+// Cadrage de la carte dans la vidéo, en fractions : le même que le guide
+// affiché, et donc la zone lue.
+function cadreVideo() {
+  const flux = $("flux");
+  return cadreCarte(flux.videoWidth, flux.videoHeight);
+}
+
+// Le guide suit le format réel de la vidéo : c'est lui qui dit où cadrer.
+function placerGuide() {
+  const flux = $("flux");
+  const c = cadreVideo();
+  const g = $("guide");
+  g.style.left = (c.x0 * 100) + "%";
+  g.style.top = (c.y0 * 100) + "%";
+  g.style.width = ((c.x1 - c.x0) * 100) + "%";
+  g.style.height = ((c.y1 - c.y0) * 100) + "%";
+  $("cadreCamera").style.aspectRatio = flux.videoWidth + " / " + flux.videoHeight;
+  g.hidden = false;
+}
+
+// Une meilleure netteté : mise au point continue, et, si le téléphone sait,
+// un point de mise au point choisi par l'utilisateur. Chaque réglage est
+// optionnel : un navigateur qui ne les connaît pas garde son comportement.
+async function regagnerLaMiseAuPoint(x, y) {
+  if (!streamCamera) return;
+  const piste = streamCamera.getVideoTracks()[0];
+  if (!piste || !piste.getCapabilities) return;
+  const cap = piste.getCapabilities();
+  const avance = [];
+  if (x !== undefined && cap.focusMode && cap.focusMode.includes("single-shot")) {
+    avance.push({ focusMode: "single-shot", pointsOfInterest: [{ x: x, y: y }] });
+  }
+  try {
+    if (avance.length) {
+      await piste.applyConstraints({ advanced: avance });
+      await new Promise((r) => setTimeout(r, 900));
+    }
+    if (cap.focusMode && cap.focusMode.includes("continuous")) {
+      await piste.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+    }
+  } catch (e) {
+    // Pas de réglage possible sur cet appareil : on reste sur le réglage actuel.
+  }
+}
+
 async function ouvrirCamera() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     dire("La caméra n'est pas accessible ici. Utilise « Prendre une photo » ou saisis le code.", "attention");
     return;
   }
   try {
+    // Haute définition demandée : le navigateur prend ce qu'il a de mieux,
+    // jusqu'à 1080p. Le cadrage et la lecture se font à cette résolution.
+    // 4K demandé : à 1080p, une carte ne fait que ~900 px de haut et son code
+    // devient illisible pour l'OCR (mesuré). Le navigateur prend le meilleur
+    // format que l'appareil propose ; sur la plupart des téléphones, c'est 4K.
     streamCamera = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: "environment" } }, audio: false
+      video: {
+        facingMode: { ideal: "environment" },
+        width: { ideal: 3840 },
+        height: { ideal: 2160 }
+      },
+      audio: false
     });
     const flux = $("flux");
     flux.srcObject = streamCamera;
     await flux.play();
     flux.hidden = false;
+    placerGuide();
     $("pasDeCamera").hidden = true;
     $("btnCamera").hidden = true;
     $("btnCapturer").hidden = false;
+    $("aideCamera").hidden = false;
+    regagnerLaMiseAuPoint();
     dire("");
   } catch (e) {
     dire("Caméra refusée ou indisponible (" + (e.name || "erreur") + "). Utilise « Prendre une photo » ou saisis le code.", "erreur");
   }
+}
+
+// Toucher la vidéo fait le point à cet endroit : le code est petit, et c'est
+// souvent lui qui flou, pas le reste.
+function toucherPourFaireLePoint(evenement) {
+  const flux = $("flux");
+  if (!streamCamera || flux.hidden) return;
+  const r = flux.getBoundingClientRect();
+  const x = (evenement.clientX - r.left) / r.width;
+  const y = (evenement.clientY - r.top) / r.height;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return;
+  regagnerLaMiseAuPoint(x, y);
 }
 
 function capturer() {
@@ -279,7 +357,8 @@ function capturer() {
     dire("La caméra n'a pas encore d'image. Patiente une seconde.", "attention");
     return;
   }
-  lireDepuis(flux);
+  // On lit la carte cadrée, à la résolution native de la vidéo.
+  lireDepuis(flux, cadreVideo());
 }
 
 async function photoChoisie(evenement) {
@@ -291,7 +370,8 @@ async function photoChoisie(evenement) {
     const img = new Image();
     img.src = url;
     await img.decode();
-    await lireDepuis(img);
+    // Une photo prise à la main n'est pas cadrée : on lit toute l'image.
+    await lireDepuis(img, null);
   } catch (e) {
     dire("Cette image n'a pas pu être ouverte.", "erreur");
   } finally {
@@ -315,12 +395,14 @@ function codeSaisi(evenement) {
 
 document.addEventListener("DOMContentLoaded", async () => {
   if (!exigerConnexion()) return;
+  if (!(await verifierAcces())) return;
 
   document.querySelectorAll(".onglet").forEach((b) => {
     b.addEventListener("click", () => montrerVue(b.dataset.vue));
   });
   $("btnCamera").addEventListener("click", ouvrirCamera);
   $("btnCapturer").addEventListener("click", capturer);
+  $("flux").addEventListener("click", toucherPourFaireLePoint);
   $("fichierPhoto").addEventListener("change", photoChoisie);
   $("formCode").addEventListener("submit", codeSaisi);
   $("btnPlusCollection").addEventListener("click", ajouterCollection);

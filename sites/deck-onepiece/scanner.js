@@ -109,24 +109,128 @@ function zoneCode(source, x0, y0, x1, y1, echelle, seuil) {
   return c;
 }
 
-// Les deux zones qui ont donné un code juste sur la photo de test : la carte
-// entière, et le coin bas-droit agrandi.
+// Les deux zones qui ont donné un code juste sur la photo de test, exprimées
+// PAR RAPPORT À LA CARTE (0..1 = toute la carte) : la carte entière, et le
+// coin bas-droit agrandi, où est imprimé le code.
 const ZONES_LECTURE = [
   { x0: 0, y0: 0, x1: 1, y1: 1, echelle: 1, seuil: 150 },
   { x0: 0.62, y0: 0.78, x1: 1, y1: 0.92, echelle: 3, seuil: 150 }
 ];
 
-// Lit le code sur une image, une vidéo ou un canvas. Renvoie { code, votes }
-// ou null si rien de reconnaissable n'a été lu.
-async function reconnaitreCode(source) {
+// ----- Le cadre de la carte -----
+//
+// Une carte à jouer fait 5 × 7 (ratio 5/7). Le guide affiché à l'écran et la
+// zone réellement lue sont calculés ici, à partir des dimensions de la vidéo,
+// pour que ce que l'utilisateur voit dans le cadre soit exactement ce qui est
+// lu. La carte occupe la plus grande place possible, avec une marge.
+const RATIO_CARTE = 5 / 7;
+
+// Renvoie la zone de l'image (fractions 0..1) où se trouve la carte cadrée.
+function cadreCarte(largeur, hauteur) {
+  // Hauteur voulue : 84 % de l'image, sans dépasser 92 % de la largeur.
+  const hauteurPx = Math.min(0.84 * hauteur, 0.92 * largeur / RATIO_CARTE);
+  const largeurPx = hauteurPx * RATIO_CARTE;
+  const x0 = (largeur - largeurPx) / 2 / largeur;
+  const y0 = (hauteur - hauteurPx) / 2 / hauteur;
+  return {
+    x0: x0,
+    y0: y0,
+    x1: 1 - x0,
+    y1: 1 - y0
+  };
+}
+
+// Compose une zone exprimée par rapport à la carte avec le cadre de la carte
+// dans l'image : résultat exprimé par rapport à l'image entière.
+function composerZone(cadre, zone) {
+  const l = cadre.x1 - cadre.x0, h = cadre.y1 - cadre.y0;
+  return {
+    x0: cadre.x0 + zone.x0 * l,
+    y0: cadre.y0 + zone.y0 * h,
+    x1: cadre.x0 + zone.x1 * l,
+    y1: cadre.y0 + zone.y1 * h
+  };
+}
+
+// Lit le code sur une image, une vidéo ou un canvas. `cadre` (optionnel)
+// restreint la lecture à la carte cadrée : moins de bruit, et le code est
+// lu à pleine résolution. Renvoie { code, votes } ou null.
+// Largeur visée, en pixels, pour la zone du code avant l'OCR. L'OCR lit mal
+// les caractères de moins de ~20 px de haut : on agrandit la zone jusqu'à cette
+// largeur, sans jamais dépasser ×4 (au-delà, l'agrandissement n'ajoute que du
+// flou). Une zone déjà assez large garde son agrandissement de base.
+const LARGEUR_ZONE_CIBLE = 1700;
+
+function echelleZone(source, r0, base) {
+  const W = source.naturalWidth || source.videoWidth || source.width;
+  const largeurPx = (r0.x1 - r0.x0) * W;
+  if (!largeurPx) return base;
+  return Math.min(4, Math.max(base, LARGEUR_ZONE_CIBLE / largeurPx));
+}
+
+// Une seule passe à un agrandissement donné est fragile : à x3, l'OCR colle
+// parfois un « 0 » parasite au code (mesuré : « OP18-0440D »), alors qu'à x2,5
+// il lit juste. On lit donc le coin du code à trois agrandissements voisins,
+// et le vote entre les lectures décide.
+const FACTEURS_AGRANDISSEMENT_CODE = [0.75, 1, 1.25];
+
+async function reconnaitreCode(source, cadre) {
   const moteur = await moteurOCR();
   await moteur.setParameters({ tessedit_pageseg_mode: "11" });
   const lectures = [];
+  const base = cadre || { x0: 0, y0: 0, x1: 1, y1: 1 };
   for (const z of ZONES_LECTURE) {
-    const zone = zoneCode(source, z.x0, z.y0, z.x1, z.y1, z.echelle, z.seuil);
-    const r = await moteur.recognize(zone);
-    lectures.push(r.data.text);
-    (r.data.words || []).forEach((w) => lectures.push(w.text));
+    const r0 = composerZone(base, z);
+    const echelle = echelleZone(source, r0, z.echelle);
+    // Plusieurs passes seulement là où le détail compte : le coin du code.
+    const facteurs = z.echelle > 1 ? FACTEURS_AGRANDISSEMENT_CODE : [1];
+    for (const f of facteurs) {
+      const e = Math.min(4, Math.max(1, echelle * f));
+      const zone = zoneCode(source, r0.x0, r0.y0, r0.x1, r0.y1, e, z.seuil);
+      const r = await moteur.recognize(zone);
+      lectures.push(r.data.text);
+      (r.data.words || []).forEach((w) => lectures.push(w.text));
+    }
   }
   return choisirCode(lectures);
+}
+
+// ----- Netteté -----
+//
+// Une photo floue ne se lit presque jamais : inutile de la passer à l'OCR
+// sans le dire à l'utilisateur. On mesure la netteté comme la variance du
+// laplacien en niveaux de gris : une image nette a des contours francs, donc
+// une grande variance ; une image floue lisse tout, donc une variance faible.
+// Le calcul se fait sur une version réduite (≈ 480 px), ce qui le rend
+// insensible au bruit du capteur et rapide.
+const LARGEUR_MESURE_NETTETE = 480;
+
+function mesurerNettete(source, cadre) {
+  const W = source.naturalWidth || source.videoWidth || source.width;
+  const H = source.naturalHeight || source.videoHeight || source.height;
+  const c = cadre || { x0: 0, y0: 0, x1: 1, y1: 1 };
+  const sw = (c.x1 - c.x0) * W, sh = (c.y1 - c.y0) * H;
+  const w = Math.min(LARGEUR_MESURE_NETTETE, Math.round(sw));
+  const h = Math.max(1, Math.round(sh * w / sw));
+  const cv = document.createElement("canvas");
+  cv.width = w; cv.height = h;
+  const g = cv.getContext("2d");
+  g.drawImage(source, c.x0 * W, c.y0 * H, sw, sh, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data;
+  const gris = new Float32Array(w * h);
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+    gris[j] = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
+  }
+  // Variance du laplacien, sur l'intérieur de l'image (les bords faussent).
+  let somme = 0, somme2 = 0, n = 0;
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const k = y * w + x;
+      const lap = 4 * gris[k] - gris[k - 1] - gris[k + 1] - gris[k - w] - gris[k + w];
+      somme += lap; somme2 += lap * lap; n++;
+    }
+  }
+  if (!n) return 0;
+  const moyenne = somme / n;
+  return somme2 / n - moyenne * moyenne;
 }

@@ -195,6 +195,25 @@ async function rafraichirSessionCentrale(token) {
   return true;
 }
 
+// Un accès accordé pendant que le portail est ouvert n'apparaît qu'au
+// prochain chargement. On relit donc le compte au retour sur l'onglet, et
+// l'on ne recharge la page que si les accès ont réellement changé.
+// Au plus une relecture toutes les 20 secondes : ce n'est pas un sondage.
+let _derniereRelectureAcces = 0;
+function surveillerAccesPortail(token) {
+  const relire = async () => {
+    if (document.visibilityState === "hidden") return;
+    if (Date.now() - _derniereRelectureAcces < 20000) return;
+    _derniereRelectureAcces = Date.now();
+    const avant = localStorage.getItem("team53_acces");
+    const valide = await rafraichirSessionCentrale(token);
+    if (!valide) { seDeconnecter(); return; }
+    if (localStorage.getItem("team53_acces") !== avant) window.location.reload();
+  };
+  document.addEventListener("visibilitychange", relire);
+  window.addEventListener("focus", relire);
+}
+
 function seDeconnecter() {
   localStorage.removeItem("team53_token");
   localStorage.removeItem("team53_id");

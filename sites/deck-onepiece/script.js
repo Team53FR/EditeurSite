@@ -45,19 +45,34 @@ function exigerConnexion() {
     window.location.replace("../../connexion.html");
     return false;
   }
-  // Le site n'est ouvert qu'aux comptes à qui il a été accordé.
-  let acces = [];
-  try { acces = JSON.parse(localStorage.getItem("team53_acces") || "[]"); } catch (e) {}
-  if (!acces.includes("deck-onepiece")) {
-    alert("Ce site ne vous est pas encore accessible. Demandez l'accès à l'administrateur.");
-    window.location.replace("../../tableau-de-bord.html");
-    return false;
-  }
   return true;
 }
 
 function monIdentifiant() {
   return localStorage.getItem("team53_id");
+}
+
+// L'accès est relu sur le serveur AVANT de refuser l'entrée. La copie locale
+// (team53_acces) est celle de la dernière connexion au portail : un accès
+// accordé depuis, par l'administrateur, n'y figure pas encore. Refuser sur
+// cette copie-là affichait donc un refus à tort, à quelqu'un qui venait
+// justement d'être autorisé.
+async function verifierAcces() {
+  try {
+    const lignes = await requeteSupabase(`users?id=eq.${monIdentifiant()}&select=acces`);
+    const moi = lignes && lignes[0];
+    if (moi) localStorage.setItem("team53_acces", JSON.stringify(Array.isArray(moi.acces) ? moi.acces : []));
+  } catch (e) {
+    // Hors ligne ou erreur : on se fie à la copie locale, sans bloquer à tort.
+  }
+  let acces = [];
+  try { acces = JSON.parse(localStorage.getItem("team53_acces") || "[]"); } catch (e) {}
+  if (!acces.includes("deck-onepiece")) {
+    alert("Ce site ne vous est pas (encore) accessible. Demandez l'accès à l'administrateur.");
+    window.location.replace("../../tableau-de-bord.html");
+    return false;
+  }
+  return true;
 }
 
 // ----- État local, relu depuis la base au chargement -----

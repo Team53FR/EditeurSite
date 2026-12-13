@@ -1,96 +1,129 @@
-/* ===== Deck OnePiece =====
-   Mobile d'abord : c'est sur un téléphone qu'on tient la carte devant l'objectif.
-   Palette « mer de Grand Line » : bleu nuit, or pâle, un rouge pour les
-   actions qui retirent. */
+/* ===== Deck OnePiece — carnet de bord de pirate =====
+   Ambiance : une mer nocturne, des cartes sur du parchemin, des sceaux de cire
+   rouges, de l'or pâle pour les titres. Rien d'officiel : pas de logo, pas de
+   police ni de visuel de l'œuvre. Mobile d'abord. */
 
 :root {
-  --fond: #0b1f3a;
-  --fond-carte: #12294d;
-  --fond-creux: #0a1a30;
-  --texte: #f3eee2;
-  --texte-att: #a9b6c9;
-  --or: #e8c46a;
-  --or-fonce: #c9a24a;
-  --bordure: #24406a;
-  --succes: #3fbf7f;
-  --attention: #f0b340;
-  --danger: #e0564f;
-  --rayon: 12px;
+  --mer: #0d2238;
+  --mer-profonde: #061425;
+  --encre: #3b2814;          /* texte sur parchemin */
+  --parchemin: #f3e4bf;
+  --parchemin-ombre: #e2cb97;
+  --cuir: #8a6a3a;           /* bordures sur parchemin */
+  --or: #e8c46a;             /* titres sur la mer */
+  --or-fonce: #b8862b;
+  --creme: #f1e6c8;          /* texte courant sur la mer */
+  --cire: #a8232b;           /* sceau : actions principales */
+  --cire-fonce: #7d171d;
+  --vert-pirate: #2f6f4a;
+  --ambre: #b5651d;
+  --rayon: 6px;
   color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
-
 html, body { margin: 0; }
 
 body {
-  background: var(--fond);
-  color: var(--texte);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  font-size: 16px;
-  line-height: 1.4;
   min-height: 100vh;
+  color: var(--creme);
+  font-family: "EB Garamond", Georgia, "Times New Roman", serif;
+  font-size: 17px;
+  line-height: 1.4;
   padding-bottom: env(safe-area-inset-bottom, 0px);
+  /* La mer : des vagues en bandes légères, sans image. */
+  background-color: var(--mer);
+  background-image:
+    repeating-radial-gradient(circle at 50% 120%, transparent 0 46px, rgba(232, 196, 106, .05) 46px 48px),
+    linear-gradient(180deg, var(--mer-profonde) 0%, var(--mer) 45%, #132e4d 100%);
+  background-attachment: fixed;
 }
 
-/* L'attribut hidden doit toujours l'emporter sur un `display` posé par une
-   règle de classe (le piège déjà rencontré ailleurs dans le dépôt). */
+/* L'attribut hidden doit toujours l'emporter (piège déjà rencontré ailleurs). */
 [hidden] { display: none !important; }
 
 button, input, label { font: inherit; }
 
-/* ----- En-tête ----- */
+/* ----- En-tête : une bande de cuir, un titre gravé ----- */
 .entete {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 14px 16px;
-  background: var(--fond-creux);
-  border-bottom: 2px solid var(--or-fonce);
+  padding: 12px 16px;
+  background: linear-gradient(180deg, #2a1d10, #1a120a);
+  border-bottom: 3px double var(--or-fonce);
   position: sticky;
   top: 0;
   z-index: 5;
-}
-.entete h1 {
-  margin: 0;
-  font-size: 1.25rem;
-  letter-spacing: 0.02em;
-  color: var(--or);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .45);
 }
 .retour {
-  color: var(--texte-att);
+  color: var(--or);
   text-decoration: none;
   font-size: 1.3rem;
-  padding: 4px 8px;
-  border-radius: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--or-fonce);
+  border-radius: 999px;
 }
-.retour:hover { color: var(--texte); background: var(--fond-carte); }
+.retour:hover { background: rgba(232, 196, 106, .12); }
+.titre-entete {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.jolly {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  fill: var(--creme);
+  color: var(--creme);
+}
+.jolly .trou { fill: #1a120a; }
+.entete h1 {
+  margin: 0;
+  font-size: 1.35rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--or);
+  line-height: 1.1;
+}
+.sous-titre {
+  margin: 2px 0 0;
+  font-style: italic;
+  color: var(--creme);
+  opacity: .8;
+  font-size: .9rem;
+}
 
-/* ----- Onglets ----- */
+/* ----- Onglets : des étiquettes de caisse ----- */
 .onglets {
   display: flex;
-  gap: 4px;
-  padding: 8px 12px 0;
-  border-bottom: 1px solid var(--bordure);
+  gap: 6px;
+  padding: 10px 10px 0;
   position: sticky;
-  top: 62px;
-  background: var(--fond);
+  top: 74px;
+  background: var(--mer-profonde);
   z-index: 4;
+  border-bottom: 1px solid var(--or-fonce);
 }
 .onglet {
   flex: 1;
-  padding: 10px 6px;
-  background: transparent;
-  color: var(--texte-att);
-  border: 0;
-  border-bottom: 3px solid transparent;
+  padding: 10px 4px;
+  background: rgba(232, 196, 106, .06);
+  color: var(--creme);
+  border: 1px solid rgba(232, 196, 106, .25);
+  border-bottom: 0;
+  border-radius: var(--rayon) var(--rayon) 0 0;
   cursor: pointer;
   font-weight: 600;
-  font-size: 0.92rem;
+  font-size: .95rem;
+  letter-spacing: .02em;
 }
 .onglet.actif {
-  color: var(--or);
-  border-bottom-color: var(--or);
+  background: var(--parchemin);
+  color: var(--encre);
+  border-color: var(--or-fonce);
 }
 
 /* ----- Contenu ----- */
@@ -100,36 +133,43 @@ button, input, label { font: inherit; }
   margin: 0 auto;
 }
 .aide, .note {
-  color: var(--texte-att);
-  font-size: 0.9rem;
+  color: var(--creme);
+  opacity: .85;
+  font-size: .95rem;
   margin: 0 0 12px;
 }
+.note.petit { font-size: .85rem; }
 code {
-  background: var(--fond-creux);
-  padding: 1px 6px;
-  border-radius: 6px;
+  background: var(--mer-profonde);
+  border: 1px solid var(--or-fonce);
+  padding: 0 6px;
+  border-radius: 4px;
   color: var(--or);
+  font-family: "Courier New", ui-monospace, monospace;
 }
 
-/* ----- Caméra ----- */
+/* ----- Caméra : un hublot de cuir, un guide pour la carte ----- */
 .cadre-camera {
   position: relative;
   width: 100%;
-  aspect-ratio: 5 / 7;
-  max-height: 60vh;
-  margin: 0 auto 12px;
-  background: var(--fond-creux);
-  border: 2px dashed var(--bordure);
+  margin: 0 auto 10px;
+  background: var(--mer-profonde);
+  border: 3px solid var(--cuir);
+  outline: 1px solid var(--or-fonce);
+  outline-offset: 3px;
   border-radius: var(--rayon);
   overflow: hidden;
+  min-height: 220px;
   display: flex;
   align-items: center;
   justify-content: center;
+  aspect-ratio: 5 / 7;
 }
 .cadre-camera video {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
 }
 .cadre-camera .note {
   padding: 16px;
@@ -137,7 +177,59 @@ code {
   margin: 0;
 }
 
-/* ----- Boutons ----- */
+/* Le guide : un rectangle de carte, coins marqués, sur la vidéo. Ses bornes
+   sont posées par placerGuide() d'après la vraie résolution de la caméra. */
+.guide {
+  position: absolute;
+  border: 2px dashed var(--or);
+  border-radius: 10px;
+  box-shadow: 0 0 0 9999px rgba(6, 20, 37, .42);
+  pointer-events: none;
+}
+.guide::before, .guide::after {
+  content: "";
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--or);
+}
+.guide::before { top: -3px; left: -3px; border-right: 0; border-bottom: 0; border-radius: 8px 0 0 0; }
+.guide::after  { bottom: -3px; right: -3px; border-left: 0; border-top: 0; border-radius: 0 0 8px 0; }
+.guide-etiquette {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--parchemin);
+  color: var(--encre);
+  border: 1px solid var(--cuir);
+  padding: 1px 10px;
+  border-radius: 999px;
+  font-size: .78rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+/* La zone où se lit le code : coin bas-droit de la carte. */
+.guide-zone {
+  position: absolute;
+  right: 6%;
+  bottom: 5%;
+  width: 34%;
+  height: 9%;
+  border: 1px solid rgba(232, 196, 106, .85);
+  background: rgba(232, 196, 106, .08);
+  color: var(--or);
+  font-size: .7rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  border-radius: 3px;
+}
+
+/* ----- Boutons : sceaux de cire et gravures ----- */
 .actions-scan, .actions-resultat {
   display: flex;
   flex-wrap: wrap;
@@ -148,28 +240,34 @@ code {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 11px 16px;
-  border-radius: 10px;
-  border: 1px solid transparent;
+  padding: 11px 14px;
+  border-radius: var(--rayon);
+  border: 2px solid transparent;
   cursor: pointer;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  font-size: .9rem;
   flex: 1 1 auto;
   text-align: center;
+  transition: transform .08s, background .15s;
 }
-.bouton:disabled { opacity: .45; cursor: default; }
+.bouton:active:not(:disabled) { transform: scale(.97); }
+.bouton:disabled { opacity: .4; cursor: default; }
 .bouton.principal {
-  background: var(--or);
-  color: #1a1305;
+  background: radial-gradient(circle at 35% 30%, #c93a40, var(--cire) 55%, var(--cire-fonce));
+  color: #fbeeda;
+  border-color: #4a0f13;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 2px 0 #4a0f13, 0 4px 10px rgba(0, 0, 0, .35);
 }
-.bouton.principal:not(:disabled):hover { background: var(--or-fonce); }
+.bouton.principal:not(:disabled):hover { filter: brightness(1.08); }
 .bouton.secondaire {
   background: transparent;
   color: var(--or);
   border-color: var(--or-fonce);
 }
-.bouton.secondaire:hover { background: var(--fond-carte); }
+.bouton.secondaire:hover { background: rgba(232, 196, 106, .1); }
 
-/* Le champ « Prendre une photo » est un <label> qui contient le fichier. */
 .fichier { position: relative; }
 .fichier input[type="file"] {
   position: absolute;
@@ -183,65 +281,78 @@ code {
 .saisie-code { margin-bottom: 12px; }
 .saisie-code label, .champ-nom {
   display: block;
-  font-size: 0.9rem;
-  color: var(--texte-att);
+  font-size: .92rem;
+  color: var(--creme);
   margin-bottom: 6px;
 }
-.facultatif { color: var(--texte-att); opacity: .75; }
+.facultatif { opacity: .7; }
 .ligne-saisie { display: flex; gap: 8px; }
 input[type="text"], input[type="search"] {
   flex: 1;
   min-width: 0;
   padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--bordure);
-  background: var(--fond-creux);
-  color: var(--texte);
+  border-radius: var(--rayon);
+  border: 2px solid var(--cuir);
+  background: var(--parchemin);
+  color: var(--encre);
+  font-size: 1rem;
 }
-input:focus { outline: 2px solid var(--or); outline-offset: 1px; }
+input::placeholder { color: rgba(59, 40, 20, .5); }
+input:focus { outline: 3px solid var(--or); outline-offset: 1px; }
 
 /* ----- Messages ----- */
 .message {
   min-height: 1.4em;
   margin: 8px 0;
-  font-size: 0.95rem;
+  font-size: 1rem;
+  color: var(--creme);
 }
-.message.ok { color: var(--succes); }
-.message.attention { color: var(--attention); }
-.message.erreur { color: var(--danger); }
+.message.ok { color: #9be0b5; }
+.message.attention { color: var(--or); }
+.message.erreur { color: #ff9b92; }
 
-/* ----- Résultat ----- */
+/* ----- Résultat : une carte au trésor ----- */
 .resultat {
-  background: var(--fond-carte);
-  border: 1px solid var(--bordure);
+  background: linear-gradient(135deg, var(--parchemin), var(--parchemin-ombre));
+  color: var(--encre);
+  border: 2px solid var(--cuir);
   border-radius: var(--rayon);
   padding: 16px;
   margin-top: 8px;
+  box-shadow: inset 0 0 0 4px rgba(243, 228, 191, .6), 0 4px 14px rgba(0, 0, 0, .35);
 }
+.resultat .champ-nom { color: var(--encre); }
+.resultat input[type="text"] { background: #fbf3dc; }
 .code-lu {
   font-size: 2rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  color: var(--or);
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  margin-bottom: 4px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--encre);
+  font-family: "Courier New", ui-monospace, monospace;
+  border-bottom: 2px double var(--cuir);
+  padding-bottom: 4px;
+  margin-bottom: 8px;
 }
 .statut {
-  font-weight: 600;
+  font-weight: 700;
   margin: 0 0 14px;
+  font-size: 1.05rem;
 }
-.statut.deja { color: var(--succes); }
-.statut.neuve { color: var(--attention); }
+.statut.deja { color: var(--vert-pirate); }
+.statut.neuve { color: var(--ambre); }
+.resultat .note { color: var(--encre); opacity: .85; }
 
 /* ----- Listes ----- */
 .bilan {
-  font-weight: 600;
+  font-weight: 700;
   margin-bottom: 10px;
-  color: var(--texte);
+  color: var(--or);
+  letter-spacing: .03em;
 }
 .barre {
-  height: 8px;
-  background: var(--fond-creux);
+  height: 12px;
+  background: var(--mer-profonde);
+  border: 1px solid var(--or-fonce);
   border-radius: 999px;
   overflow: hidden;
   margin-bottom: 8px;
@@ -249,12 +360,12 @@ input:focus { outline: 2px solid var(--or); outline-offset: 1px; }
 .remplissage {
   height: 100%;
   width: 0;
-  background: linear-gradient(90deg, var(--or-fonce), var(--or));
-  transition: width .2s;
+  background: repeating-linear-gradient(135deg, var(--or-fonce) 0 8px, var(--or) 8px 16px);
+  transition: width .25s;
 }
 .avertissement {
-  color: var(--danger);
-  font-weight: 600;
+  color: #ff9b92;
+  font-weight: 700;
   margin: 0 0 10px;
 }
 .filtre { width: 100%; margin-bottom: 12px; }
@@ -272,10 +383,12 @@ input:focus { outline: 2px solid var(--or); outline-offset: 1px; }
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  background: var(--fond-carte);
-  border: 1px solid var(--bordure);
+  background: linear-gradient(180deg, var(--parchemin), var(--parchemin-ombre));
+  color: var(--encre);
+  border: 2px solid var(--cuir);
   border-radius: var(--rayon);
-  padding: 10px 12px;
+  padding: 9px 12px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .3);
 }
 .texte {
   display: flex;
@@ -283,24 +396,27 @@ input:focus { outline: 2px solid var(--or); outline-offset: 1px; }
   min-width: 0;
 }
 .code {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  color: var(--or);
+  font-family: "Courier New", ui-monospace, monospace;
+  font-weight: 700;
+  color: var(--encre);
   font-size: 1rem;
 }
 .nom {
-  color: var(--texte);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.92rem;
+  font-size: .95rem;
+  font-style: italic;
 }
 .etiquette {
-  font-size: 0.82rem;
-  color: var(--texte-att);
+  font-size: .85rem;
   margin-top: 2px;
+  font-weight: 600;
+  color: var(--encre);
+  opacity: .8;
 }
-.etiquette.possede { color: var(--succes); }
-.etiquette.manque { color: var(--attention); }
+.etiquette.possede { color: var(--vert-pirate); opacity: 1; }
+.etiquette.manque { color: var(--ambre); opacity: 1; }
 
 .commandes {
   display: flex;
@@ -316,29 +432,30 @@ input:focus { outline: 2px solid var(--or); outline-offset: 1px; }
 .bouton-petit {
   width: 34px;
   height: 34px;
-  border-radius: 8px;
-  border: 1px solid var(--bordure);
-  background: var(--fond-creux);
-  color: var(--texte);
+  border-radius: 6px;
+  border: 2px solid var(--cuir);
+  background: #fbf3dc;
+  color: var(--encre);
   cursor: pointer;
   font-size: 1rem;
+  font-weight: 700;
 }
 .bouton-petit:disabled { opacity: .35; cursor: default; }
-.bouton-petit:not(:disabled):hover { border-color: var(--or); color: var(--or); }
-.bouton-petit.supprimer:hover { border-color: var(--danger); color: var(--danger); }
+.bouton-petit:not(:disabled):hover { border-color: var(--cire); color: var(--cire); }
+.bouton-petit.supprimer:hover { border-color: var(--cire); background: var(--cire); color: #fbeeda; }
 
 .vide {
-  color: var(--texte-att);
+  color: var(--creme);
   text-align: center;
-  padding: 24px 12px;
-  background: var(--fond-carte);
-  border: 1px dashed var(--bordure);
+  padding: 26px 14px;
+  border: 2px dashed var(--or-fonce);
   border-radius: var(--rayon);
+  font-style: italic;
 }
 
-/* Pendant une lecture, on évite de relancer l'OCR et de changer de vue. */
+/* Pendant une lecture, on évite de relancer l'OCR. */
 body.occupe .bouton { cursor: progress; }
 
 @media (prefers-reduced-motion: reduce) {
-  .remplissage { transition: none; }
+  .remplissage, .bouton { transition: none; }
 }

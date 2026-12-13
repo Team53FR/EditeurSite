@@ -116,6 +116,8 @@
         seDeconnecter();
         return;
       }
+      // Et pendant que la page reste ouverte, un accès accordé la met à jour.
+      surveillerAccesPortail(token);
 
       const nom = localStorage.getItem("team53_nom") || localStorage.getItem("team53_login") || "";
       document.getElementById("tdb-date").textContent = dateDuJour();
