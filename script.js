@@ -51,6 +51,13 @@ const DEFAULT_SITES = [
     pageArrivee: "sites/recto-verso/index.html"
   },
   {
+    id: "deck-onepiece",
+    nom: "Deck OnePiece",
+    description: "Scanne tes cartes One Piece : sais si tu les as déjà, et compose ton deck.",
+    icone: "🏴‍☠️",
+    pageArrivee: "sites/deck-onepiece/index.html"
+  },
+  {
     id: "worldmap",
     nom: "WorldMap",
     description: "Dessinez des cartes de mondes et de régions de fantasy, avec un zoom infini pour tout détailler.",

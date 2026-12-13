@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1f3a">
+<title>Deck OnePiece</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="entete">
+  <a class="retour" href="../../tableau-de-bord.html" aria-label="Retour au tableau de bord">←</a>
+  <h1>Deck OnePiece</h1>
+</header>
+
+<nav class="onglets" role="tablist" aria-label="Sections">
+  <button type="button" role="tab" class="onglet actif" data-vue="scanner" aria-selected="true">📷 Scanner</button>
+  <button type="button" role="tab" class="onglet" data-vue="collection" aria-selected="false">🗂️ Ma collection</button>
+  <button type="button" role="tab" class="onglet" data-vue="deck" aria-selected="false">🏴‍☠️ Mon deck</button>
+</nav>
+
+<main class="contenu">
+
+  <!-- ===== Scanner ===== -->
+  <section id="vue-scanner" class="vue" role="tabpanel">
+    <p class="aide">
+      Cadre la carte de façon à voir le code en bas à droite, bien net et sans reflet.
+      Le code (par exemple <code>OP18-044</code>) identifie la carte.
+    </p>
+
+    <div class="cadre-camera">
+      <video id="flux" playsinline muted hidden></video>
+      <p id="pasDeCamera" class="note">La caméra n'est pas ouverte.</p>
+    </div>
+
+    <div class="actions-scan">
+      <button type="button" class="bouton principal" id="btnCamera">Ouvrir la caméra</button>
+      <button type="button" class="bouton principal" id="btnCapturer" hidden>Lire cette carte</button>
+      <label class="bouton secondaire fichier">
+        Prendre une photo
+        <input type="file" id="fichierPhoto" accept="image/*" capture="environment">
+      </label>
+    </div>
+
+    <form id="formCode" class="saisie-code">
+      <label for="champCode">Ou saisis le code de la carte</label>
+      <div class="ligne-saisie">
+        <input type="text" id="champCode" placeholder="OP18-044" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button type="submit" class="bouton secondaire">Vérifier</button>
+      </div>
+    </form>
+
+    <p id="messageScan" class="message" aria-live="polite"></p>
+
+    <section id="resultat" class="resultat" hidden aria-live="polite">
+      <div class="code-lu" id="codeLu"></div>
+      <p id="statutCarte" class="statut"></p>
+
+      <label class="champ-nom">Nom de la carte <span class="facultatif">(facultatif)</span>
+        <input type="text" id="champNom" maxlength="80" placeholder="Mr Beans et Miss Catharina">
+      </label>
+
+      <div class="actions-resultat">
+        <button type="button" class="bouton principal" id="btnPlusCollection">+1 à ma collection</button>
+        <button type="button" class="bouton principal" id="btnAjouterDeck">Ajouter à mon deck</button>
+      </div>
+      <p id="noteDeck" class="note"></p>
+    </section>
+  </section>
+
+  <!-- ===== Collection ===== -->
+  <section id="vue-collection" class="vue" role="tabpanel" hidden>
+    <div class="bilan" id="bilanCollection"></div>
+    <input type="search" id="filtreCollection" class="filtre" placeholder="Rechercher un code ou un nom" aria-label="Rechercher dans ma collection">
+    <ul class="liste" id="listeCollection"></ul>
+  </section>
+
+  <!-- ===== Deck ===== -->
+  <section id="vue-deck" class="vue" role="tabpanel" hidden>
+    <div class="bilan" id="bilanDeck"></div>
+    <div class="barre" aria-hidden="true"><div class="remplissage" id="remplissageDeck"></div></div>
+    <p id="avertissementDeck" class="avertissement" hidden></p>
+    <ul class="liste" id="listeDeck"></ul>
+  </section>
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="script.js"></script>
+<script src="scanner.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

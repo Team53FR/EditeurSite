@@ -1,0 +1,344 @@
+/* ===== Deck OnePiece =====
+   Mobile d'abord : c'est sur un téléphone qu'on tient la carte devant l'objectif.
+   Palette « mer de Grand Line » : bleu nuit, or pâle, un rouge pour les
+   actions qui retirent. */
+
+:root {
+  --fond: #0b1f3a;
+  --fond-carte: #12294d;
+  --fond-creux: #0a1a30;
+  --texte: #f3eee2;
+  --texte-att: #a9b6c9;
+  --or: #e8c46a;
+  --or-fonce: #c9a24a;
+  --bordure: #24406a;
+  --succes: #3fbf7f;
+  --attention: #f0b340;
+  --danger: #e0564f;
+  --rayon: 12px;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+  background: var(--fond);
+  color: var(--texte);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  min-height: 100vh;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* L'attribut hidden doit toujours l'emporter sur un `display` posé par une
+   règle de classe (le piège déjà rencontré ailleurs dans le dépôt). */
+[hidden] { display: none !important; }
+
+button, input, label { font: inherit; }
+
+/* ----- En-tête ----- */
+.entete {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--fond-creux);
+  border-bottom: 2px solid var(--or-fonce);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+.entete h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  letter-spacing: 0.02em;
+  color: var(--or);
+}
+.retour {
+  color: var(--texte-att);
+  text-decoration: none;
+  font-size: 1.3rem;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+.retour:hover { color: var(--texte); background: var(--fond-carte); }
+
+/* ----- Onglets ----- */
+.onglets {
+  display: flex;
+  gap: 4px;
+  padding: 8px 12px 0;
+  border-bottom: 1px solid var(--bordure);
+  position: sticky;
+  top: 62px;
+  background: var(--fond);
+  z-index: 4;
+}
+.onglet {
+  flex: 1;
+  padding: 10px 6px;
+  background: transparent;
+  color: var(--texte-att);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+.onglet.actif {
+  color: var(--or);
+  border-bottom-color: var(--or);
+}
+
+/* ----- Contenu ----- */
+.contenu {
+  padding: 16px;
+  max-width: 640px;
+  margin: 0 auto;
+}
+.aide, .note {
+  color: var(--texte-att);
+  font-size: 0.9rem;
+  margin: 0 0 12px;
+}
+code {
+  background: var(--fond-creux);
+  padding: 1px 6px;
+  border-radius: 6px;
+  color: var(--or);
+}
+
+/* ----- Caméra ----- */
+.cadre-camera {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  max-height: 60vh;
+  margin: 0 auto 12px;
+  background: var(--fond-creux);
+  border: 2px dashed var(--bordure);
+  border-radius: var(--rayon);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cadre-camera video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cadre-camera .note {
+  padding: 16px;
+  text-align: center;
+  margin: 0;
+}
+
+/* ----- Boutons ----- */
+.actions-scan, .actions-resultat {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.bouton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 11px 16px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-weight: 600;
+  flex: 1 1 auto;
+  text-align: center;
+}
+.bouton:disabled { opacity: .45; cursor: default; }
+.bouton.principal {
+  background: var(--or);
+  color: #1a1305;
+}
+.bouton.principal:not(:disabled):hover { background: var(--or-fonce); }
+.bouton.secondaire {
+  background: transparent;
+  color: var(--or);
+  border-color: var(--or-fonce);
+}
+.bouton.secondaire:hover { background: var(--fond-carte); }
+
+/* Le champ « Prendre une photo » est un <label> qui contient le fichier. */
+.fichier { position: relative; }
+.fichier input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+}
+
+/* ----- Saisie du code ----- */
+.saisie-code { margin-bottom: 12px; }
+.saisie-code label, .champ-nom {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--texte-att);
+  margin-bottom: 6px;
+}
+.facultatif { color: var(--texte-att); opacity: .75; }
+.ligne-saisie { display: flex; gap: 8px; }
+input[type="text"], input[type="search"] {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--bordure);
+  background: var(--fond-creux);
+  color: var(--texte);
+}
+input:focus { outline: 2px solid var(--or); outline-offset: 1px; }
+
+/* ----- Messages ----- */
+.message {
+  min-height: 1.4em;
+  margin: 8px 0;
+  font-size: 0.95rem;
+}
+.message.ok { color: var(--succes); }
+.message.attention { color: var(--attention); }
+.message.erreur { color: var(--danger); }
+
+/* ----- Résultat ----- */
+.resultat {
+  background: var(--fond-carte);
+  border: 1px solid var(--bordure);
+  border-radius: var(--rayon);
+  padding: 16px;
+  margin-top: 8px;
+}
+.code-lu {
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--or);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  margin-bottom: 4px;
+}
+.statut {
+  font-weight: 600;
+  margin: 0 0 14px;
+}
+.statut.deja { color: var(--succes); }
+.statut.neuve { color: var(--attention); }
+
+/* ----- Listes ----- */
+.bilan {
+  font-weight: 600;
+  margin-bottom: 10px;
+  color: var(--texte);
+}
+.barre {
+  height: 8px;
+  background: var(--fond-creux);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.remplissage {
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, var(--or-fonce), var(--or));
+  transition: width .2s;
+}
+.avertissement {
+  color: var(--danger);
+  font-weight: 600;
+  margin: 0 0 10px;
+}
+.filtre { width: 100%; margin-bottom: 12px; }
+
+.liste {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ligne {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--fond-carte);
+  border: 1px solid var(--bordure);
+  border-radius: var(--rayon);
+  padding: 10px 12px;
+}
+.texte {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.code {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color: var(--or);
+  font-size: 1rem;
+}
+.nom {
+  color: var(--texte);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.92rem;
+}
+.etiquette {
+  font-size: 0.82rem;
+  color: var(--texte-att);
+  margin-top: 2px;
+}
+.etiquette.possede { color: var(--succes); }
+.etiquette.manque { color: var(--attention); }
+
+.commandes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.quantite {
+  min-width: 2.2em;
+  text-align: center;
+  font-weight: 700;
+}
+.bouton-petit {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--bordure);
+  background: var(--fond-creux);
+  color: var(--texte);
+  cursor: pointer;
+  font-size: 1rem;
+}
+.bouton-petit:disabled { opacity: .35; cursor: default; }
+.bouton-petit:not(:disabled):hover { border-color: var(--or); color: var(--or); }
+.bouton-petit.supprimer:hover { border-color: var(--danger); color: var(--danger); }
+
+.vide {
+  color: var(--texte-att);
+  text-align: center;
+  padding: 24px 12px;
+  background: var(--fond-carte);
+  border: 1px dashed var(--bordure);
+  border-radius: var(--rayon);
+}
+
+/* Pendant une lecture, on évite de relancer l'OCR et de changer de vue. */
+body.occupe .bouton { cursor: progress; }
+
+@media (prefers-reduced-motion: reduce) {
+  .remplissage { transition: none; }
+}
