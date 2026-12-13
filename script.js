@@ -53,7 +53,7 @@ const DEFAULT_SITES = [
   {
     id: "deck-onepiece",
     nom: "Deck OnePiece",
-    description: "Scanne tes cartes One Piece : sais si tu les as déjà, et compose ton deck.",
+    description: "Scanne tes cartes One Piece : sais si tu les as déjà, et tiens la liste de ton deck.",
     icone: "🏴‍☠️",
     pageArrivee: "sites/deck-onepiece/index.html"
   },

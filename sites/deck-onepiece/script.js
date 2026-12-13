@@ -1,17 +1,12 @@
 // ===== Deck OnePiece — données, par compte =====
 //
-// Deux listes, chacune rattachée au compte connecté : ce qu'on POSSÈDE, et ce
-// qu'on veut dans son DECK. Tout passe par l'API Supabase avec le jeton de
-// session ; la RLS garantit en plus qu'un compte ne lit ni n'écrit jamais
-// celles d'un autre.
+// Une seule liste, « Mon deck » : les cartes que l'on possède, avec leur
+// nombre d'exemplaires, rattachées au compte connecté. Tout passe par l'API
+// Supabase avec le jeton de session ; la RLS garantit en plus qu'un compte ne
+// lit ni n'écrit jamais les cartes d'un autre.
 
 const SUPABASE_URL = "https://uxedmplaeuonhhpxqpse.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_vtFaCnMEFpqYvzzoth9T_w_6XCA4JCt";
-
-// Règles d'un deck One Piece : 50 cartes, 4 exemplaires au plus d'une même
-// carte. Le Leader n'est pas compté à part ici.
-const TAILLE_DECK = 50;
-const MAX_EXEMPLAIRES = 4;
 
 function _jetonCourant() {
   return localStorage.getItem("team53_token") || SUPABASE_ANON_KEY;
@@ -77,8 +72,7 @@ async function verifierAcces() {
 
 // ----- État local, relu depuis la base au chargement -----
 
-let collection = new Map();   // code -> { code, nom, quantite }
-let deck = new Map();         // code -> { code, nom, quantite }
+let deck = new Map();   // code -> { code, nom, quantite } : les cartes possédées
 
 function nombreTotal(liste) {
   let total = 0;
@@ -88,12 +82,8 @@ function nombreTotal(liste) {
 
 async function chargerTout() {
   const moi = monIdentifiant();
-  const [cartes, lignesDeck] = await Promise.all([
-    requeteSupabase(`onepiece_cartes?user_id=eq.${moi}&select=code,nom,quantite&order=code`),
-    requeteSupabase(`onepiece_deck?user_id=eq.${moi}&select=code,nom,quantite&order=code`)
-  ]);
-  collection = new Map(cartes.map((c) => [c.code, c]));
-  deck = new Map(lignesDeck.map((c) => [c.code, c]));
+  const cartes = await requeteSupabase(`onepiece_cartes?user_id=eq.${moi}&select=code,nom,quantite&order=code`);
+  deck = new Map(cartes.map((c) => [c.code, c]));
 }
 
 // ----- Écriture -----
@@ -102,58 +92,20 @@ async function chargerTout() {
 // upsert sur la clé (compte, code) : l'écriture passe AVANT toute suppression,
 // et ne peut donc jamais effacer une carte sans en poser l'état voulu.
 
-async function fixerQuantiteCollection(code, nom, quantite) {
+async function fixerQuantite(code, nom, quantite) {
   const moi = monIdentifiant();
   if (quantite <= 0) {
     await requeteSupabase(`onepiece_cartes?user_id=eq.${moi}&code=eq.${encodeURIComponent(code)}`, {
       method: "DELETE", headers: { Prefer: "return=minimal" }
     });
-    collection.delete(code);
+    deck.delete(code);
     return;
   }
-  const nomFinal = nom || (collection.get(code) && collection.get(code).nom) || null;
+  const nomFinal = nom || (deck.get(code) && deck.get(code).nom) || null;
   await requeteSupabase("onepiece_cartes", {
     method: "POST",
     headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
     body: JSON.stringify([{ user_id: moi, code, nom: nomFinal, quantite, maj_le: new Date().toISOString() }])
   });
-  collection.set(code, { code, nom: nomFinal, quantite });
-}
-
-async function fixerQuantiteDeck(code, nom, quantite) {
-  const moi = monIdentifiant();
-  if (quantite <= 0) {
-    await requeteSupabase(`onepiece_deck?user_id=eq.${moi}&code=eq.${encodeURIComponent(code)}`, {
-      method: "DELETE", headers: { Prefer: "return=minimal" }
-    });
-    deck.delete(code);
-    return;
-  }
-  // Une carte ne va jamais au-delà de 4 exemplaires dans un deck : la base le
-  // refuserait aussi, mais on évite un aller-retour inutile.
-  const borne = Math.min(MAX_EXEMPLAIRES, quantite);
-  const nomFinal = nom || (deck.get(code) && deck.get(code).nom) || null;
-  await requeteSupabase("onepiece_deck", {
-    method: "POST",
-    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-    body: JSON.stringify([{ user_id: moi, code, nom: nomFinal, quantite: borne, maj_le: new Date().toISOString() }])
-  });
-  deck.set(code, { code, nom: nomFinal, quantite: borne });
-}
-
-// Ajoute un exemplaire à la collection. Renvoie la nouvelle quantité.
-async function ajouterACollection(code, nom) {
-  const actuel = collection.get(code);
-  const nouvelle = (actuel ? actuel.quantite : 0) + 1;
-  await fixerQuantiteCollection(code, nom, nouvelle);
-  return nouvelle;
-}
-
-// Ajoute un exemplaire au deck, dans la limite de 4. Renvoie { refuse, quantite }.
-async function ajouterAuDeck(code, nom) {
-  const actuel = deck.get(code);
-  const quantite = actuel ? actuel.quantite : 0;
-  if (quantite >= MAX_EXEMPLAIRES) return { refuse: true, quantite };
-  await fixerQuantiteDeck(code, nom, quantite + 1);
-  return { refuse: false, quantite: quantite + 1 };
+  deck.set(code, { code, nom: nomFinal, quantite });
 }

@@ -48,7 +48,7 @@ function formaterCote(n) {
 
 function nomDe(code) {
   const f = fiches.get(code);
-  const enBase = collection.get(code) || deck.get(code);
+  const enBase = deck.get(code);
   return (f && f.nom) || (enBase && enBase.nom) || code;
 }
 
@@ -70,24 +70,21 @@ function montrerVue(nom) {
     b.classList.toggle("actif", actif);
     b.setAttribute("aria-selected", actif ? "true" : "false");
   });
-  ["scanner", "collection", "deck"].forEach((v) => { $("vue-" + v).hidden = v !== nom; });
+  ["scanner", "deck"].forEach((v) => { $("vue-" + v).hidden = v !== nom; });
   // Hors de la longue-vue, on éteint la caméra : batterie et vie privée.
   if (nom !== "scanner") fermerCamera();
-  if (nom === "collection") rendreCollection();
   if (nom === "deck") rendreDeck();
   window.scrollTo(0, 0);
 }
 
 function majCompteurs() {
-  const t = nombreTotal(collection);
-  $("compteurTresor").textContent = t ? String(t) : "";
-  const d = nombreTotal(deck);
-  $("compteurDeck").textContent = d ? d + "/" + TAILLE_DECK : "";
+  const t = nombreTotal(deck);
+  $("compteurDeck").textContent = t ? String(t) : "";
 }
 
 // ----- Avis de recherche (une carte dans une liste) -----
 
-function affiche(code, badge, etiquette, classeEtiquette) {
+function affiche(code, badge) {
   const f = fiches.get(code);
   const li = element("li", "affiche");
   const b = element("button", "affiche-bouton");
@@ -111,37 +108,36 @@ function affiche(code, badge, etiquette, classeEtiquette) {
   b.appendChild(element("span", "affiche-nom", nomDe(code)));
   b.appendChild(element("span", "affiche-code", code));
   if (badge) b.appendChild(element("span", "affiche-badge", badge));
-  if (etiquette) b.appendChild(element("span", "affiche-etiquette " + (classeEtiquette || ""), etiquette));
   couleursDe(f).forEach((c) => b.classList.add("couleur-" + c.toLowerCase()));
   b.addEventListener("click", () => ouvrirFiche(code));
   li.appendChild(b);
   return li;
 }
 
-// ----- Le trésor -----
+// ----- Mon deck : les cartes possédées -----
 
-function rendreCollection() {
-  const liste = $("listeCollection");
+function rendreDeck() {
+  const liste = $("listeDeck");
   liste.textContent = "";
-  const cartes = [...collection.values()];
+  const cartes = [...deck.values()];
   const prime = cartes.reduce((s, c) => {
     const f = fiches.get(c.code);
     return s + (f && typeof f.cote === "number" ? f.cote * c.quantite : 0);
   }, 0);
 
-  const bilan = $("bilanCollection");
+  const bilan = $("bilanDeck");
   bilan.textContent = "";
-  [["Cartes", String(collection.size)],
-   ["Exemplaires", String(nombreTotal(collection))],
-   ["Prime du trésor", formaterCote(prime) || "—"]].forEach(([l, v]) => {
+  [["Cartes", String(deck.size)],
+   ["Exemplaires", String(nombreTotal(deck))],
+   ["Prime du deck", formaterCote(prime) || "—"]].forEach(([l, v]) => {
     const bloc = element("div", "chiffre");
     bloc.appendChild(element("span", "chiffre-valeur", v));
     bloc.appendChild(element("span", "chiffre-libelle", l));
     bilan.appendChild(bloc);
   });
 
-  // Les pastilles de couleur : seulement celles présentes dans le trésor.
-  const zone = $("couleursCollection");
+  // Les pastilles de couleur : seulement celles présentes dans le deck.
+  const zone = $("couleursDeck");
   zone.textContent = "";
   const presentes = new Set();
   cartes.forEach((c) => couleursDe(fiches.get(c.code)).forEach((x) => presentes.add(x)));
@@ -150,14 +146,14 @@ function rendreCollection() {
       const p = element("button", "pastille" + (cle ? " couleur-" + cle.toLowerCase() : "") + (filtreCouleur === cle ? " active" : ""), libelle);
       p.type = "button";
       p.setAttribute("aria-pressed", filtreCouleur === cle ? "true" : "false");
-      p.addEventListener("click", () => { filtreCouleur = cle; rendreCollection(); });
+      p.addEventListener("click", () => { filtreCouleur = cle; rendreDeck(); });
       zone.appendChild(p);
     });
   } else {
     filtreCouleur = "";
   }
 
-  const filtre = $("filtreCollection").value.trim().toLowerCase();
+  const filtre = $("filtreDeck").value.trim().toLowerCase();
   const visibles = cartes.filter((c) => {
     if (filtreCouleur && !couleursDe(fiches.get(c.code)).includes(filtreCouleur)) return false;
     if (!filtre) return true;
@@ -166,53 +162,9 @@ function rendreCollection() {
 
   if (!visibles.length) {
     liste.appendChild(element("li", "vide",
-      collection.size ? "Aucune carte ne correspond." : "Ton trésor est vide. Pars repérer ta première carte !"));
+      deck.size ? "Aucune carte ne correspond." : "Ton deck est vide. Pars repérer ta première carte !"));
   } else {
-    visibles.forEach((c) => {
-      const d = deck.get(c.code);
-      liste.appendChild(affiche(c.code, "×" + c.quantite, d ? "⚓ deck ×" + d.quantite : "", "dans-deck"));
-    });
-  }
-  majCompteurs();
-}
-
-// ----- Le deck -----
-
-function rendreDeck() {
-  const liste = $("listeDeck");
-  liste.textContent = "";
-  const total = nombreTotal(deck);
-  const manquants = [...deck.values()].reduce((s, d) => {
-    const p = collection.get(d.code) ? collection.get(d.code).quantite : 0;
-    return s + Math.max(0, d.quantite - p);
-  }, 0);
-
-  const bilan = $("bilanDeck");
-  bilan.textContent = "";
-  [["Cartes", total + " / " + TAILLE_DECK],
-   ["À trouver", String(manquants)],
-   ["Différentes", String(deck.size)]].forEach(([l, v]) => {
-    const bloc = element("div", "chiffre");
-    bloc.appendChild(element("span", "chiffre-valeur", v));
-    bloc.appendChild(element("span", "chiffre-libelle", l));
-    bilan.appendChild(bloc);
-  });
-  $("remplissageDeck").style.width = Math.min(100, (total / TAILLE_DECK) * 100) + "%";
-
-  const trop = total > TAILLE_DECK;
-  $("avertissementDeck").hidden = !trop;
-  $("avertissementDeck").textContent = trop
-    ? "Le deck dépasse " + TAILLE_DECK + " cartes : retires-en " + (total - TAILLE_DECK) + "." : "";
-
-  if (!deck.size) {
-    liste.appendChild(element("li", "vide", "Ton deck est vide. Repère une carte puis « Embarquer » dans le deck."));
-  } else {
-    [...deck.values()].forEach((d) => {
-      const p = collection.get(d.code) ? collection.get(d.code).quantite : 0;
-      const ok = p >= d.quantite;
-      liste.appendChild(affiche(d.code, "×" + d.quantite,
-        ok ? "✓ en main" : (p ? "manque " + (d.quantite - p) : "à trouver"), ok ? "possede" : "manque"));
-    });
+    visibles.forEach((c) => liste.appendChild(affiche(c.code, "×" + c.quantite)));
   }
   majCompteurs();
 }
@@ -300,27 +252,26 @@ function rendreFiche() {
   zone.appendChild(poster);
 
   // Le verdict, en premier et en grand : c'est la question qu'on se pose.
-  const possedee = collection.get(code);
+  const possedee = deck.get(code);
   zone.appendChild(element("p", "verdict " + (possedee ? "deja" : "neuve"),
-    possedee ? "✓ Déjà dans ton trésor — ×" + possedee.quantite : "✦ Nouvelle prise ! Pas encore dans ton trésor."));
+    possedee ? "✓ Déjà dans ton deck — ×" + possedee.quantite : "✦ Nouvelle prise ! Pas encore dans ton deck."));
 
-  // Les compteurs : on ajoute ou retire d'un pouce, sans quitter la fiche.
   const nom = (f && f.nom) || (possedee && possedee.nom) || null;
-  const qT = possedee ? possedee.quantite : 0;
-  const dansDeck = deck.get(code);
-  const qD = dansDeck ? dansDeck.quantite : 0;
-  const totalDeck = nombreTotal(deck);
-  const maxDeck = Math.min(MAX_EXEMPLAIRES, qD + Math.max(0, TAILLE_DECK - totalDeck));
-  const noteDeck = qD >= MAX_EXEMPLAIRES ? "4 exemplaires : le maximum"
-    : totalDeck >= TAILLE_DECK && !qD ? "Deck plein (" + TAILLE_DECK + ")" : "4 exemplaires au plus";
-  const compteurs = element("div", "compteurs");
-  compteurs.appendChild(compteur("💰 Mon trésor", qT, 999,
-    () => modifier(() => fixerQuantiteCollection(code, nom, qT - 1)),
-    () => modifier(() => fixerQuantiteCollection(code, nom, qT + 1))));
-  compteurs.appendChild(compteur("⚓ Mon deck", qD, maxDeck,
-    () => modifier(() => fixerQuantiteDeck(code, nom, qD - 1)),
-    () => modifier(() => fixerQuantiteDeck(code, nom, qD + 1)), noteDeck));
-  zone.appendChild(compteurs);
+  const q = possedee ? possedee.quantite : 0;
+  if (!q) {
+    // Pas encore possédée : une seule action évidente, en grand.
+    const ajouter = element("button", "bouton sceau ajout-deck", "⚓ Ajouter à mon deck");
+    ajouter.type = "button";
+    ajouter.addEventListener("click", () => modifier(() => fixerQuantite(code, nom, 1)));
+    zone.appendChild(ajouter);
+  } else {
+    // Déjà possédée : le nombre d'exemplaires, à régler d'un pouce.
+    const compteurs = element("div", "compteurs");
+    compteurs.appendChild(compteur("⚓ Exemplaires dans mon deck", q, 999,
+      () => modifier(() => fixerQuantite(code, nom, q - 1)),
+      () => modifier(() => fixerQuantite(code, nom, q + 1))));
+    zone.appendChild(compteurs);
+  }
 
   if (f) {
     const infos = element("dl", "infos");
@@ -355,17 +306,26 @@ function fermerFiche() {
   document.body.classList.remove("feuille-ouverte");
 }
 
-// Une écriture, puis tout se redessine : une carte du trésor apparaît aussi
-// dans le deck et inversement.
+// Une erreur de la base, dite en clair. La plus probable au premier usage :
+// le script SQL du site n'a pas été exécuté, et la table n'existe pas.
+function messageErreur(e) {
+  const brut = (e && e.message) || "";
+  if (/schema cache|does not exist|relation .* does not exist/i.test(brut)) {
+    return "La base du site n'est pas encore prête (table « onepiece_cartes » absente). " +
+      "Il faut exécuter une fois sites/deck-onepiece/supabase/schema.sql dans Supabase.";
+  }
+  return brut || "Une erreur est survenue.";
+}
+
+// Une écriture, puis la fiche et la liste se redessinent.
 async function modifier(ecriture) {
   try {
     await ecriture();
     vibrer();
   } catch (e) {
-    alert("Enregistrement impossible : " + e.message);
+    alert("Enregistrement impossible : " + messageErreur(e));
   }
   if (codeOuvert) rendreFiche();
-  rendreCollection();
   rendreDeck();
 }
 
@@ -654,7 +614,7 @@ async function chercher() {
     }
     const t = element("span", "suggestion-texte");
     t.appendChild(element("strong", null, f.nom));
-    t.appendChild(element("span", null, f.code + (collection.get(f.code) ? " · ✓ ×" + collection.get(f.code).quantite : "")));
+    t.appendChild(element("span", null, f.code + (deck.get(f.code) ? " · ✓ ×" + deck.get(f.code).quantite : "")));
     b.appendChild(t);
     b.addEventListener("click", () => ouvrirFiche(f.code, f));
     li.appendChild(b);
@@ -679,7 +639,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     clearTimeout(_minuterieRecherche);
     _minuterieRecherche = setTimeout(chercher, 350);
   });
-  $("filtreCollection").addEventListener("input", rendreCollection);
+  $("filtreDeck").addEventListener("input", rendreDeck);
   $("btnFermerFiche").addEventListener("click", () => { fermerFiche(); demarrerSiCameraOuverte(); });
   $("voile").addEventListener("click", () => { fermerFiche(); demarrerSiCameraOuverte(); });
   document.addEventListener("keydown", (e) => {
@@ -693,10 +653,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   try {
     await chargerTout();
-    await completerFiches([...collection.keys(), ...deck.keys()]);
+    await completerFiches([...deck.keys()]);
   } catch (e) {
-    dire("Impossible de charger tes cartes : " + e.message, "erreur");
+    dire("Impossible de charger tes cartes : " + messageErreur(e), "erreur");
   }
-  rendreCollection();
   rendreDeck();
 });

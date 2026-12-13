@@ -291,20 +291,6 @@ input:focus { outline: 3px solid var(--or); outline-offset: 1px; }
 .chiffre-valeur { font-size: 1.35rem; font-weight: 800; color: var(--or); line-height: 1.1; }
 .chiffre-libelle { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; opacity: .85; }
 
-.barre {
-  height: 14px;
-  background: var(--bois-fonce);
-  border: 2px solid var(--or-fonce);
-  border-radius: 999px;
-  overflow: hidden;
-  margin-bottom: 10px;
-}
-.remplissage {
-  height: 100%; width: 0;
-  background: repeating-linear-gradient(135deg, var(--or-fonce) 0 8px, var(--or) 8px 16px);
-  transition: width .3s;
-}
-.avertissement { color: #ffb0a8; font-weight: 700; text-align: center; margin: 0 0 10px; }
 .filtre { width: 100%; margin-bottom: 10px; }
 
 .pastilles-couleur { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
@@ -399,11 +385,6 @@ input:focus { outline: 3px solid var(--or); outline-offset: 1px; }
   border: 2px solid #4a0d10;
   box-shadow: 0 2px 4px rgba(0, 0, 0, .5);
 }
-.affiche-etiquette { margin-top: 4px; font-size: .8rem; font-weight: 700; }
-.affiche-etiquette.possede { color: var(--vert); }
-.affiche-etiquette.manque { color: var(--ambre); }
-.affiche-etiquette.dans-deck { color: #2b5a8a; }
-
 /* Le liseré de couleur de la carte, en bas de l'affiche */
 .affiche-bouton[class*="couleur-"]::after {
   content: "";
@@ -557,6 +538,7 @@ input:focus { outline: 3px solid var(--or); outline-offset: 1px; }
 .infos dd { margin: 0; }
 .effet { margin: 0 0 8px; font-style: italic; white-space: pre-line; }
 .source, .note-fiche { font-size: .8rem; opacity: .7; margin: 0 0 12px; }
+.ajout-deck { width: 100%; min-height: 58px; font-size: 1.1rem; margin-bottom: 14px; }
 .actions-fiche { display: flex; justify-content: center; margin-top: 6px; }
 .actions-fiche .bouton { width: 100%; }
 
@@ -615,5 +597,5 @@ input:focus { outline: 3px solid var(--or); outline-offset: 1px; }
   .longue-vue { max-width: 520px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .feuille, .longue-vue.cherche .balayage, .remplissage, .affiche-bouton { animation: none; transition: none; }
+  .feuille, .longue-vue.cherche .balayage, .affiche-bouton { animation: none; transition: none; }
 }

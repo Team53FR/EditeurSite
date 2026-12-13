@@ -84,19 +84,11 @@
     <p id="messageScan" class="message" aria-live="polite"></p>
   </section>
 
-  <!-- ===== Le trésor (collection) ===== -->
-  <section id="vue-collection" class="vue" hidden aria-label="Mon trésor">
-    <div class="tableau-bord" id="bilanCollection"></div>
-    <input type="search" id="filtreCollection" class="filtre" placeholder="Chercher dans le trésor" aria-label="Chercher dans le trésor">
-    <div class="pastilles-couleur" id="couleursCollection" role="group" aria-label="Filtrer par couleur"></div>
-    <ul class="mur" id="listeCollection"></ul>
-  </section>
-
-  <!-- ===== Le deck ===== -->
+  <!-- ===== Mon deck : les cartes possédées ===== -->
   <section id="vue-deck" class="vue" hidden aria-label="Mon deck">
     <div class="tableau-bord" id="bilanDeck"></div>
-    <div class="barre" aria-hidden="true"><div class="remplissage" id="remplissageDeck"></div></div>
-    <p id="avertissementDeck" class="avertissement" hidden></p>
+    <input type="search" id="filtreDeck" class="filtre" placeholder="Chercher dans mon deck" aria-label="Chercher dans mon deck">
+    <div class="pastilles-couleur" id="couleursDeck" role="group" aria-label="Filtrer par couleur"></div>
     <ul class="mur" id="listeDeck"></ul>
   </section>
 
@@ -114,11 +106,8 @@
   <button type="button" role="tab" class="onglet actif" data-vue="scanner" aria-selected="true">
     <span class="icone" aria-hidden="true">🔭</span><span>Repérer</span>
   </button>
-  <button type="button" role="tab" class="onglet" data-vue="collection" aria-selected="false">
-    <span class="icone" aria-hidden="true">💰</span><span>Trésor</span><span class="compteur" id="compteurTresor"></span>
-  </button>
   <button type="button" role="tab" class="onglet" data-vue="deck" aria-selected="false">
-    <span class="icone" aria-hidden="true">⚓</span><span>Deck</span><span class="compteur" id="compteurDeck"></span>
+    <span class="icone" aria-hidden="true">⚓</span><span>Mon deck</span><span class="compteur" id="compteurDeck"></span>
   </button>
 </nav>
 
