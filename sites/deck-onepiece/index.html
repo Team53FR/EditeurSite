@@ -67,19 +67,10 @@
       <button type="button" class="declencheur" id="btnCapturer" aria-label="Lire la carte maintenant" disabled>
         <svg aria-hidden="true"><use href="#pavillon"/></svg>
       </button>
-      <button type="button" class="bouton-rond" id="btnRecherche" title="Chercher par code ou par nom">
-        <span aria-hidden="true">🔎</span><span class="legende">Chercher</span>
+      <button type="button" class="bouton-rond" id="btnCatalogue" title="Parcourir les extensions et leurs cartes">
+        <span aria-hidden="true">📜</span><span class="legende">Catalogue</span>
       </button>
     </div>
-
-    <form id="formCode" class="recherche" hidden>
-      <label for="champCode">Code ou nom de la carte</label>
-      <div class="ligne-saisie">
-        <input type="search" id="champCode" placeholder="OP18-044 ou Luffy" autocomplete="off" spellcheck="false" enterkeyhint="search">
-        <button type="submit" class="bouton sceau petit">Ok</button>
-      </div>
-      <ul class="suggestions" id="suggestions"></ul>
-    </form>
 
     <p id="messageScan" class="message" aria-live="polite"></p>
   </section>

@@ -1,129 +1,82 @@
-// ===== Le catalogue des cartes, et l'identification d'une carte =====
+// ===== Le catalogue des cartes (en français), et l'identification =====
 //
-// Les fiches viennent d'optcgapi.com (base publique, sans clé, ouverte aux
-// appels depuis le navigateur) : nom, couleur, coût, puissance, contre,
-// familles, effet, rareté, image, cote. Les noms y sont en anglais.
+// Les fiches viennent de la liste officielle française, recopiée dans
+// catalogue/ par outils/maj-catalogue.mjs : un fichier par extension, et un
+// index. Le site officiel refuse les appels venant d'un autre site ; le site
+// lit donc ces fichiers depuis sa propre adresse.
 //
-// L'identification ne repose plus sur le seul code. Une photo de téléphone
-// perd souvent un chiffre du code (« OP18-0?? »), mais l'OCR lit presque
-// toujours d'autres indices : l'extension, la puissance, le nom, les
-// familles. Croisés avec le catalogue de l'extension, ils désignent une carte
-// — et le catalogue écarte tout code qui n'existe pas.
+// Une carte = une VARIANTE : OP18-061 (normale), OP18-061_p1 (illustration
+// alternative), ST34-004_p1 (SP), DON-001 (carte DON!!). Toutes les variantes
+// d'un même numéro partagent nom, coût, effet… mais chacune a son image, sa
+// cote et son propre nombre d'exemplaires dans le deck.
+//
+// La cote est la cote américaine (TCGplayer) convertie en euros : il n'existe
+// pas de cote française en accès libre.
 
-const API_CARTES = "https://optcgapi.com/api";
-const DUREE_CACHE_CATALOGUE = 7 * 24 * 3600 * 1000;   // une semaine
+const DOSSIER_CATALOGUE = "catalogue/";
 
-// ----- Fiches -----
+// ----- Accès au catalogue -----
 
-// Une fiche réduite à ce que le site affiche, avec des noms français.
-function ficheDepuisApi(c) {
-  return {
-    code: c.card_set_id,
-    imageId: c.card_image_id,
-    nom: c.card_name || "",
-    extension: c.set_id || "",
-    nomExtension: c.set_name || "",
-    couleur: c.card_color || "",
-    type: c.card_type || "",
-    cout: c.card_cost,
-    puissance: c.card_power,
-    contre: c.counter_amount,
-    vie: c.life,
-    attribut: c.attribute || "",
-    familles: c.sub_types || "",
-    effet: c.card_text || "",
-    rarete: c.rarity || "",
-    image: c.card_image || "",
-    cote: typeof c.market_price === "number" ? c.market_price : null
-  };
+let _index = null;
+const _series = new Map();   // fichier -> Promise<Array<fiche>>
+
+function chargerIndex() {
+  if (!_index) {
+    _index = fetch(DOSSIER_CATALOGUE + "index.json")
+      .then((r) => { if (!r.ok) throw new Error("catalogue introuvable"); return r.json(); })
+      .catch((e) => { _index = null; throw e; });
+  }
+  return _index;
 }
 
-// Une même carte existe en plusieurs illustrations (variantes, parallèles) :
-// elles partagent le code. On garde l'illustration de base — celle dont
-// l'identifiant d'image EST le code — sinon la première rencontrée.
-function fichesDeBase(liste) {
-  const parCode = new Map();
-  (liste || []).forEach((brute) => {
-    const f = brute.code ? brute : ficheDepuisApi(brute);
-    if (!f.code) return;
-    const deja = parCode.get(f.code);
-    if (!deja || (f.imageId === f.code && deja.imageId !== deja.code)) parCode.set(f.code, f);
-  });
-  return parCode;
+// Les cartes d'une extension (le fichier, tel que l'index le nomme).
+function chargerSerie(fichier) {
+  if (!_series.has(fichier)) {
+    _series.set(fichier, fetch(DOSSIER_CATALOGUE + fichier)
+      .then((r) => { if (!r.ok) throw new Error(fichier + " introuvable"); return r.json(); })
+      .catch((e) => { _series.delete(fichier); throw e; }));
+  }
+  return _series.get(fichier);
 }
 
-// « OP18-044 » -> « OP-18 » ; « ST01-012 » -> « ST-01 ».
-function extensionDuCode(code) {
-  const m = /^([A-Z]{1,3})(\d{2})-\d{3}$/.exec(code || "");
-  return m ? m[1] + "-" + m[2] : null;
+// « OP18-061_p1 » -> « OP18-061 ».
+function codeDe(id) { return String(id || "").split("_")[0]; }
+
+// Toutes les variantes d'un numéro, où qu'elles soient sorties : une SP peut
+// être rangée dans une autre extension que la carte de base (ST34-004_p1 est
+// dans OP-18). Triées : la normale d'abord.
+async function variantesDe(code) {
+  const index = await chargerIndex();
+  const fichiers = (index.codes && index.codes[code]) || [];
+  const listes = await Promise.all(fichiers.map(chargerSerie));
+  const vues = new Map();
+  listes.forEach((l) => l.forEach((f) => { if (f.code === code && !vues.has(f.id)) vues.set(f.id, f); }));
+  return [...vues.values()].sort((a, b) => (a.id === code ? -1 : b.id === code ? 1 : a.id.localeCompare(b.id)));
 }
 
-// Les decks de démarrage (ST) ont leur propre adresse dans l'API.
-function urlExtension(extension) {
-  return API_CARTES + (extension.startsWith("ST-") ? "/decks/" : "/sets/") + extension + "/";
+async function ficheCarte(id) {
+  const v = await variantesDe(codeDe(id));
+  return v.find((f) => f.id === id) || null;
 }
 
-const _catalogues = new Map();   // extension -> Promise<Map(code -> fiche)>
-
-function lireCache(cle) {
-  try {
-    const brut = localStorage.getItem(cle);
-    if (!brut) return null;
-    const v = JSON.parse(brut);
-    if (!v || Date.now() - v.t > DUREE_CACHE_CATALOGUE) return null;
-    return v.fiches;
-  } catch (e) { return null; }
-}
-
-function ecrireCache(cle, fiches) {
-  try { localStorage.setItem(cle, JSON.stringify({ t: Date.now(), fiches })); } catch (e) { /* stockage plein : tant pis */ }
-}
-
-// Le catalogue d'une extension, gardé une semaine dans le navigateur : on ne
-// retélécharge pas 100 Ko à chaque scan.
-function chargerExtension(extension) {
-  if (!extension) return Promise.resolve(new Map());
-  if (_catalogues.has(extension)) return _catalogues.get(extension);
-  const cle = "dop_ext_" + extension;
-  const enCache = lireCache(cle);
-  const promesse = enCache
-    ? Promise.resolve(fichesDeBase(enCache))
-    : fetch(urlExtension(extension))
-        .then((r) => { if (!r.ok) throw new Error("extension " + extension + " introuvable"); return r.json(); })
-        .then((liste) => {
-          const fiches = [...fichesDeBase(liste).values()];
-          ecrireCache(cle, fiches);
-          return fichesDeBase(fiches);
-        })
-        .catch(() => { _catalogues.delete(extension); return new Map(); });
-  _catalogues.set(extension, promesse);
-  return promesse;
-}
-
-async function ficheCarte(code) {
-  const cat = await chargerExtension(extensionDuCode(code));
-  return cat.get(code) || null;
-}
-
-// Les fiches de plusieurs cartes à la fois, extension par extension.
-async function fichesPour(codes) {
-  const extensions = [...new Set(codes.map(extensionDuCode).filter(Boolean))];
-  const catalogues = await Promise.all(extensions.map(chargerExtension));
+// Les fiches de plusieurs variantes à la fois.
+async function fichesPour(ids) {
+  const codes = [...new Set(ids.map(codeDe))];
   const resultat = new Map();
-  catalogues.forEach((cat) => cat.forEach((f, code) => { if (codes.includes(code)) resultat.set(code, f); }));
+  const toutes = await Promise.all(codes.map((c) => variantesDe(c).catch(() => [])));
+  toutes.forEach((liste) => liste.forEach((f) => { if (ids.includes(f.id)) resultat.set(f.id, f); }));
   return resultat;
 }
 
-// Tout le catalogue (boosters + decks de démarrage), pour chercher une carte
-// par son nom. ~3 Mo : chargé seulement si l'on cherche par nom, une fois.
-let _toutLeCatalogue = null;
-function chargerToutLeCatalogue() {
-  if (_toutLeCatalogue) return _toutLeCatalogue;
-  _toutLeCatalogue = Promise.all([
-    fetch(API_CARTES + "/allSetCards/").then((r) => r.json()).catch(() => []),
-    fetch(API_CARTES + "/allSTCards/").then((r) => r.json()).catch(() => [])
-  ]).then(([a, b]) => fichesDeBase(a.concat(b)));
-  return _toutLeCatalogue;
+// Comment désigner une variante, en une ou deux mots.
+function libelleVariante(f) {
+  if (!f) return "";
+  if (f.categorie === "DON!!") return "DON!!";
+  const n = (f.id.match(/_p(\d+)$/) || [])[1];
+  if (/SP/.test(f.rarete)) return "SP";
+  if (f.rarete === "TR") return "TR";
+  if (n) return "Alternative" + (Number(n) > 1 ? " " + n : "");
+  return "Normale";
 }
 
 // ----- Identification par indices (fonctions pures) -----
@@ -158,14 +111,19 @@ function similarite(a, b) {
   return l ? 1 - distanceEdition(a, b) / l : 1;
 }
 
+// « OP18-044 » -> « OP-18 ».
+function extensionDuCode(code) {
+  const m = /^([A-Z]{1,3})(\d{2})-\d{3}/.exec(code || "");
+  return m ? m[1] + "-" + m[2] : null;
+}
+
 // Ce que l'OCR a lu, rangé en indices exploitables.
 function extraireIndices(textes) {
   const tout = (textes || []).filter(Boolean).join(" ");
   const codes = new Set();
   (textes || []).concat([tout]).forEach((t) => { const c = lireCode(t); if (c) codes.add(c); });
 
-  // Extension seule (« OP18- » dont la fin s'est perdue) : les confusions de
-  // chiffres de l'OCR sont corrigées comme pour un code complet.
+  // L'extension seule (« OP18- » dont la fin s'est perdue).
   const extensions = new Set();
   codes.forEach((c) => extensions.add(extensionDuCode(c)));
   const motif = /(?<![A-Z])(OP|ST|EB|PRB)[ \t]*([0-9OIL|S])[ \t]*([0-9OIL|S])(?![0-9])/g;
@@ -185,7 +143,6 @@ function extraireIndices(textes) {
   return { codes: [...codes], extensions: [...extensions], mots: [...mots], nombres: [...nombres] };
 }
 
-// Meilleure ressemblance entre un mot de la fiche et les mots lus.
 function meilleureRessemblance(mot, mots) {
   let meilleur = 0;
   for (const m of mots) {
@@ -199,9 +156,8 @@ function meilleureRessemblance(mot, mots) {
 const motsSignificatifs = (texte) =>
   [...new Set(normaliserTexte(texte).split(" ").filter((w) => w.length >= 4))];
 
-// Combien de cartes de l'extension portent chaque mot (nom et familles).
-// Un mot rare désigne une carte ; un mot fréquent (« Miss » : 6 cartes
-// d'OP-18, « Saint » : 7) ne désigne presque rien.
+// Combien de cartes portent chaque mot (nom et types) : un mot rare désigne
+// une carte, un mot fréquent (« Saint », « Monkey ») presque rien.
 function frequencesDesMots(fiches) {
   const df = new Map();
   fiches.forEach((f) => {
@@ -210,35 +166,33 @@ function frequencesDesMots(fiches) {
   return df;
 }
 
-// Points d'une carte du catalogue face aux indices lus.
+const BONUS_CODE = 100;
+
+// Points d'une carte face aux indices lus.
 function scorerCarte(fiche, indices, df) {
   const rarete = (w) => 1 / Math.max(1, (df && df.get(w)) || 1);
   let score = 0;
-  if (indices.codes.includes(fiche.code)) score += 100;
-
-  const numero = fiche.code.slice(-3);
-  if (indices.nombres.includes(numero)) score += 4;
-
+  if (indices.codes.includes(fiche.code)) score += BONUS_CODE;
+  if (indices.nombres.includes(fiche.code.slice(-3))) score += 4;
   if (fiche.puissance && Number(fiche.puissance) >= 1000 && indices.nombres.includes(String(fiche.puissance))) score += 2;
-
-  // Le nom : chaque mot retrouvé, même mal lu ou traduit (« Catharina » sur
-  // la carte française, « Katherina » dans la base anglaise), pondéré par sa
-  // rareté dans l'extension.
   motsSignificatifs(fiche.nom).forEach((w) => {
     if (meilleureRessemblance(w, indices.mots) >= 0.75) score += 3 * rarete(w);
   });
-  // Les familles (« Baroque Works ») : moins décisives, souvent partagées.
   motsSignificatifs(fiche.familles).forEach((w) => {
     if (meilleureRessemblance(w, indices.mots) >= 0.8) score += 1.5 * rarete(w);
   });
   return Math.round(score * 100) / 100;
 }
 
-// Le classement des cartes de l'extension face aux indices.
+// Le classement des cartes (une par numéro) face aux indices.
 // Renvoie { fiche, score, certain, ecart, candidats } ou null.
-//   certain   : la première se détache assez pour être retenue sans demander ;
-//   candidats : les meilleures, à proposer au choix quand ce n'est pas certain.
-function identifierParmi(fiches, indices) {
+//
+// Un code lu en entier ne suffit PLUS à lui seul : l'OCR lit parfois un code
+// complet mais faux (mesuré : « OP13-014 » pour « OP18-044 »), et il existe
+// au catalogue. Il faut donc qu'un autre indice le confirme (nom, puissance,
+// type). Lors de la toute dernière lecture (`final`), un code non contredit
+// est accepté : aucun autre indice ne viendra plus.
+function identifierParmi(fiches, indices, final) {
   const liste = fiches instanceof Map ? [...fiches.values()] : fiches;
   const df = frequencesDesMots(liste);
   const classement = [];
@@ -249,20 +203,50 @@ function identifierParmi(fiches, indices) {
   if (!classement.length) return null;
   classement.sort((a, b) => b.score - a.score);
   const [premier, second] = classement;
-  // Arrondi comme les scores : 5,68 − 2,68 donne 2,9999999 en virgule
-  // flottante, et ferait basculer la décision d'un rien.
   const ecart = Math.round((premier.score - (second ? second.score : 0)) * 100) / 100;
-  // Un code lu en entier ET présent au catalogue suffit. Sinon il faut au
-  // moins deux indices concordants (score >= 5 : un nom rare + la puissance,
-  // ou deux mots rares du nom) ET une avance nette sur la suivante. Un seul
-  // mot ressemblant peut être une coïncidence : « Catharina » ressemble autant
-  // à « Katherina » qu'à « Catarina Devon ».
-  const certain = premier.score >= 100 || (premier.score >= 5 && ecart >= 3);
-  // À proposer : seulement les cartes qui ont au moins un indice propre (un
-  // mot rare du nom, le numéro) — la puissance seule (2 points) est partagée
-  // par trop de cartes pour mériter d'être montrée.
+  // Ce qui confirme une carte EN DEHORS de son code. Quand le code a été lu,
+  // son numéro (« 044 ») l'a été avec lui : le compter serait faire confirmer
+  // une lecture par elle-même — c'est ainsi qu'un code faux (« OP13-014 »)
+  // se trouvait validé.
+  const corroboration = (c) => {
+    const lu = indices.codes.includes(c.fiche.code);
+    const numero = lu && indices.nombres.includes(c.fiche.code.slice(-3)) ? 4 : 0;
+    return Math.round((c.score - (lu ? BONUS_CODE : 0) - numero) * 100) / 100;
+  };
+
+  let certain;
+  if (premier.score >= BONUS_CODE) {
+    // Le code lu ET confirmé par au moins un autre indice, que nulle autre
+    // carte n'a mieux. À indices égaux, le code départage (« Catarina Devon »
+    // ressemble au nom lu, mais n'a pas le code).
+    const rival = classement.find((c) => c !== premier && c.score >= 3);
+    const rivalCorrobore = rival ? corroboration(rival) : 0;
+    certain = (corroboration(premier) >= 1.5 && corroboration(premier) >= rivalCorrobore) ||
+              (final && !rival);
+  } else {
+    certain = premier.score >= 5 && ecart >= 3;
+  }
   const candidats = classement.filter((c) => c.score >= 3).slice(0, 3).map((c) => c.fiche);
   return { fiche: premier.fiche, score: premier.score, certain, ecart, candidats };
+}
+
+// Les cartes d'une extension, une par numéro (la variante normale) : c'est à
+// ce niveau que l'on identifie ; l'utilisateur choisit ensuite la variante.
+async function numerosDeLExtension(extension) {
+  const index = await chargerIndex();
+  const prefixe = extension.replace("-", "") + "-";
+  const fichiers = new Set();
+  Object.keys(index.codes || {}).forEach((code) => {
+    if (code.startsWith(prefixe)) index.codes[code].forEach((f) => fichiers.add(f));
+  });
+  const listes = await Promise.all([...fichiers].map(chargerSerie));
+  const parCode = new Map();
+  listes.forEach((l) => l.forEach((f) => {
+    if (!f.code.startsWith(prefixe)) return;
+    const deja = parCode.get(f.code);
+    if (!deja || (f.id === f.code && deja.id !== deja.code)) parCode.set(f.code, f);
+  }));
+  return parCode;
 }
 
 // Identifie une carte à partir des textes lus. Renvoie :
@@ -270,20 +254,37 @@ function identifierParmi(fiches, indices) {
 //   { certain: false, candidats: [fiche, ...] }   — à faire choisir
 //   { code, fiche: null, certain: false }         — code lu, absent du catalogue
 //   null                                          — rien d'exploitable
-async function identifierCarte(textes) {
+async function identifierCarte(textes, options) {
+  const final = !!(options && options.final);
   const indices = extraireIndices(textes);
   let meilleursCandidats = [];
   for (const ext of indices.extensions) {
-    const catalogue = await chargerExtension(ext);
+    const catalogue = await numerosDeLExtension(ext);
     if (!catalogue.size) continue;
-    const r = identifierParmi(catalogue, indices);
+    const r = identifierParmi(catalogue, indices, final);
     if (!r) continue;
     if (r.certain) return { code: r.fiche.code, fiche: r.fiche, certain: true, indices };
     if (r.candidats.length > meilleursCandidats.length) meilleursCandidats = r.candidats;
   }
   if (meilleursCandidats.length) return { certain: false, candidats: meilleursCandidats, indices };
-  // Un code lu en entier mais absent du catalogue (promo, carte trop récente) :
-  // on le propose quand même, sans fiche.
   if (indices.codes.length) return { code: indices.codes[0], fiche: null, certain: false, candidats: [], indices };
   return null;
+}
+
+// Lit une carte passe après passe, et s'ARRÊTE dès qu'elle est identifiée.
+// Chaque passe coûte environ une seconde : souvent la première suffit.
+// `continuer()` permet d'interrompre (la visée a été arrêtée entre-temps).
+async function reconnaitreCarte(source, cadre, rapide, continuer) {
+  const lectures = [];
+  const passes = passesLecture(rapide);
+  let dernier = null;
+  for (let i = 0; i < passes.length; i++) {
+    if (continuer && !continuer()) return null;
+    lectures.push(...await lirePasse(source, cadre, passes[i]));
+    const final = !rapide && i === passes.length - 1;
+    const r = await identifierCarte(lectures, { final });
+    if (r && r.certain) return Object.assign(r, { passes: i + 1 });
+    dernier = r;
+  }
+  return dernier;
 }

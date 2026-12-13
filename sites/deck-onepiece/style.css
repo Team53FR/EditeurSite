@@ -226,14 +226,6 @@ button { cursor: pointer; }
 .bouton.petit { min-height: 44px; padding: 8px 14px; }
 
 /* ===== Recherche ===== */
-.recherche {
-  background: linear-gradient(160deg, var(--parchemin), #e7d09c);
-  color: var(--encre);
-  border-radius: var(--rayon);
-  padding: 12px;
-  box-shadow: inset 0 0 18px rgba(130, 80, 30, .35), var(--ombre);
-}
-.recherche label { display: block; font-weight: 700; margin-bottom: 6px; }
 .ligne-saisie { display: flex; gap: 8px; }
 input[type="text"], input[type="search"] {
   flex: 1;
@@ -248,22 +240,6 @@ input[type="text"], input[type="search"] {
 }
 input::placeholder { color: rgba(58, 36, 16, .5); }
 input:focus { outline: 3px solid var(--or); outline-offset: 1px; }
-.suggestions { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.suggestion {
-  width: 100%;
-  display: flex; align-items: center; gap: 10px;
-  padding: 6px;
-  min-height: 56px;
-  background: #fbf3dd;
-  border: 1px solid var(--parchemin-brule);
-  border-radius: 8px;
-  color: var(--encre);
-  text-align: left;
-}
-.suggestion img { width: 40px; height: 56px; object-fit: cover; border-radius: 4px; }
-.suggestion-texte { display: flex; flex-direction: column; font-size: .95rem; }
-.suggestion-info { padding: 6px; font-style: italic; }
-
 /* ===== Messages ===== */
 .message { min-height: 1.3em; margin: 8px 0; text-align: center; }
 .message.ok { color: #a4e6bd; }
@@ -543,6 +519,88 @@ input:focus { outline: 3px solid var(--or); outline-offset: 1px; }
 .actions-fiche .bouton { width: 100%; }
 
 .choix-titre { margin: 4px 0 2px; text-align: center; font-size: 1.5rem; font-weight: 900; }
+
+/* Revenir à l'écran précédent de la feuille (extension -> extensions). */
+.retour-feuille {
+  min-height: 40px;
+  padding: 4px 14px;
+  margin-bottom: 6px;
+  border: 2px solid var(--encre);
+  border-radius: 999px;
+  background: #fbf3dd;
+  color: var(--encre);
+  font-weight: 800;
+}
+
+/* ===== Les versions d'une carte : un ruban de vignettes ===== */
+.variantes-titre { margin: 12px 0 6px; text-align: center; font-weight: 800; }
+.variantes {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 4px 2px 10px;
+  scroll-snap-type: x mandatory;
+}
+.variante {
+  position: relative;
+  flex: 0 0 auto;
+  width: 86px;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 6px;
+  border: 2px solid var(--parchemin-brule);
+  border-radius: 10px;
+  background: #fbf3dd;
+  color: var(--encre);
+  scroll-snap-align: start;
+}
+.variante.active { border-color: var(--cire); box-shadow: 0 0 0 3px rgba(179, 38, 46, .25); }
+.variante-image {
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  display: grid; place-items: center;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #d9c08a;
+}
+.variante-image img { width: 100%; height: 100%; object-fit: cover; }
+.variante-libelle { font-size: .78rem; font-weight: 800; text-align: center; line-height: 1.1; }
+.variante-badge {
+  position: absolute; top: -8px; right: -6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--cire);
+  color: #fff3dc;
+  font-size: .75rem;
+  font-weight: 800;
+}
+
+/* ===== Le registre des extensions ===== */
+.groupe-extensions {
+  margin: 16px 0 6px;
+  font-size: .95rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.extensions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.extension {
+  width: 100%;
+  min-height: 52px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 2px solid var(--parchemin-brule);
+  border-radius: 10px;
+  background: #fbf3dd;
+  color: var(--encre);
+  text-align: left;
+}
+.extension:active { transform: scale(.99); }
+.extension-code { font-family: "Courier New", ui-monospace, monospace; font-weight: 800; }
+.extension-nom { font-weight: 700; line-height: 1.15; }
+.extension-nb { font-size: .85rem; opacity: .75; white-space: nowrap; }
+.feuille .filtre { margin: 8px 0 12px; }
 .choix-texte { margin: 0 0 12px; text-align: center; }
 .mur.choix { margin-bottom: 14px; }
 .feuille .bouton.secondaire { width: 100%; }

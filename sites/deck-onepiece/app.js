@@ -1,8 +1,12 @@
 // ===== Deck OnePiece — interface =====
 //
 // Pensée pour le téléphone : la barre d'onglets est en bas (sous le pouce),
-// la visée se lance seule à l'ouverture de la longue-vue, et une carte
-// s'ouvre en « avis de recherche » qui monte du bas de l'écran.
+// la visée se lance seule à l'ouverture de la longue-vue, et tout s'ouvre dans
+// une feuille qui monte du bas de l'écran : la fiche d'une carte, le choix
+// entre cartes candidates, et le catalogue par extension.
+//
+// Une carte = une VARIANTE (OP18-061, OP18-061_p1, ST34-004_p1, DON-001) :
+// c'est cet identifiant qui est enregistré dans le deck.
 //
 // Tout ce qui vient de la base ou du catalogue passe par textContent : rien
 // n'est jamais interprété comme du HTML.
@@ -11,14 +15,17 @@ const $ = (id) => document.getElementById(id);
 
 let streamCamera = null;
 let viseeActive = false;
-let codeOuvert = null;           // la carte affichée dans l'avis de recherche
-const fiches = new Map();        // code -> fiche du catalogue (affichage)
+let codeOuvert = null;           // la variante affichée dans la fiche
+const fiches = new Map();        // id de variante -> fiche du catalogue
 let filtreCouleur = "";
 
-const COULEURS = { Red: "Rouge", Green: "Vert", Blue: "Bleu", Purple: "Violet", Black: "Noir", Yellow: "Jaune" };
-const TYPES = { Leader: "Leader", Character: "Personnage", Event: "Événement", Stage: "Lieu" };
-// Les attributs, tels qu'imprimés sur les cartes françaises.
-const ATTRIBUTS = { Slash: "Taille", Strike: "Frappe", Ranged: "Distance", Special: "Spécial", Wisdom: "Sagesse" };
+// La feuille du bas garde une petite pile d'écrans, pour revenir en arrière :
+// extensions -> cartes d'une extension -> fiche.
+let pile = [];
+
+// Les couleurs du jeu, telles qu'écrites sur les cartes françaises, et la
+// classe CSS qui les dessine.
+const COULEURS = { Rouge: "red", Vert: "green", Bleu: "blue", Violet: "purple", Noir: "black", Jaune: "yellow" };
 
 // ----- Petits outils -----
 
@@ -41,22 +48,22 @@ function couleursDe(fiche) {
   return String((fiche && fiche.couleur) || "").split(/[\s/]+/).filter((c) => COULEURS[c]);
 }
 
-function formaterCote(n) {
-  if (typeof n !== "number") return null;
-  return n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " $";
+const euros = (n) => n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+
+function formaterCote(f) {
+  return f && typeof f.coteEur === "number" ? "≈ " + euros(f.coteEur) : null;
 }
 
-function nomDe(code) {
-  const f = fiches.get(code);
-  const enBase = deck.get(code);
-  return (f && f.nom) || (enBase && enBase.nom) || code;
+function nomDe(id) {
+  const f = fiches.get(id);
+  const enBase = deck.get(id);
+  return (f && f.nom) || (enBase && enBase.nom) || id;
 }
 
 function vibrer() { try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {} }
 
-// Les fiches du catalogue pour une liste de codes, extension par extension.
-async function completerFiches(codes) {
-  const manquants = codes.filter((c) => !fiches.has(c));
+async function completerFiches(ids) {
+  const manquants = ids.filter((c) => !fiches.has(c));
   if (!manquants.length) return;
   const trouvees = await fichesPour(manquants);
   trouvees.forEach((f, c) => fiches.set(c, f));
@@ -84,34 +91,70 @@ function majCompteurs() {
 
 // ----- Avis de recherche (une carte dans une liste) -----
 
-function affiche(code, badge) {
-  const f = fiches.get(code);
+// Le site officiel français interdit d'afficher ses images ailleurs que chez
+// lui (« Cross-Origin-Resource-Policy: same-site ») : le navigateur les bloque.
+// Un relais d'images public (wsrv.nl) les sert sans cette restriction, et
+// réduites à la taille utile. S'il échoue, on se rabat sur le visuel anglais.
+const RELAIS_IMAGES = "https://wsrv.nl/?output=webp&url=";
+const SITE_OFFICIEL = /^https:\/\/fr\.onepiece-cardgame\.com\//;
+
+function sourcesImage(f, largeur) {
+  const sources = [];
+  if (f.image && SITE_OFFICIEL.test(f.image)) {
+    sources.push(RELAIS_IMAGES + encodeURIComponent(f.image.replace(/^https:\/\//, "")) + "&w=" + largeur);
+  } else if (f.image) {
+    sources.push(f.image);
+  }
+  if (f.imageAffichable && !sources.includes(f.imageAffichable)) sources.push(f.imageAffichable);
+  return sources;
+}
+
+function imageCarte(f, alt, largeur) {
+  const sources = f ? sourcesImage(f, largeur || 300) : [];
+  if (!sources.length) return element("span", "affiche-vide", "☠");
+  const img = element("img");
+  let essai = 0;
+  img.src = sources[0];
+  img.alt = alt || "";
+  img.loading = "lazy";
+  img.decoding = "async";
+  // Source suivante ; plus aucune : la tête de mort plutôt qu'un cadre vide.
+  img.onerror = () => {
+    essai++;
+    if (essai < sources.length) img.src = sources[essai];
+    else img.replaceWith(element("span", "affiche-vide", "☠"));
+  };
+  return img;
+}
+
+function affiche(id, badge, action) {
+  const f = fiches.get(id);
   const li = element("li", "affiche");
   const b = element("button", "affiche-bouton");
   b.type = "button";
-  b.setAttribute("aria-label", nomDe(code) + ", " + code + (badge ? ", " + badge : ""));
+  b.setAttribute("aria-label", nomDe(id) + ", " + id + (badge ? ", " + badge : ""));
   b.appendChild(element("span", "affiche-titre", "WANTED"));
   const cadre = element("span", "affiche-cadre");
-  if (f && f.image) {
-    const img = element("img");
-    img.src = f.image;
-    img.alt = "";
-    img.loading = "lazy";
-    img.decoding = "async";
-    // Image introuvable : la tête de mort plutôt qu'un cadre vide pour toujours.
-    img.onerror = () => { img.replaceWith(element("span", "affiche-vide", "☠")); };
-    cadre.appendChild(img);
-  } else {
-    cadre.appendChild(element("span", "affiche-vide", "☠"));
-  }
+  cadre.appendChild(imageCarte(f));
   b.appendChild(cadre);
-  b.appendChild(element("span", "affiche-nom", nomDe(code)));
-  b.appendChild(element("span", "affiche-code", code));
+  b.appendChild(element("span", "affiche-nom", nomDe(id)));
+  const variante = libelleVariante(f);
+  b.appendChild(element("span", "affiche-code", (f ? f.code : id) + (variante && variante !== "Normale" ? " · " + variante : "")));
   if (badge) b.appendChild(element("span", "affiche-badge", badge));
-  couleursDe(f).forEach((c) => b.classList.add("couleur-" + c.toLowerCase()));
-  b.addEventListener("click", () => ouvrirFiche(code));
+  couleursDe(f).forEach((c) => b.classList.add("couleur-" + COULEURS[c]));
+  b.addEventListener("click", action || (() => ouvrirFiche(id)));
   li.appendChild(b);
   return li;
+}
+
+function bilan(zone, chiffres) {
+  zone.textContent = "";
+  chiffres.forEach(([l, v]) => {
+    const bloc = element("div", "chiffre");
+    bloc.appendChild(element("span", "chiffre-valeur", v));
+    bloc.appendChild(element("span", "chiffre-libelle", l));
+    zone.appendChild(bloc);
+  });
 }
 
 // ----- Mon deck : les cartes possédées -----
@@ -120,21 +163,15 @@ function rendreDeck() {
   const liste = $("listeDeck");
   liste.textContent = "";
   const cartes = [...deck.values()];
-  const prime = cartes.reduce((s, c) => {
+  const valeur = cartes.reduce((s, c) => {
     const f = fiches.get(c.code);
-    return s + (f && typeof f.cote === "number" ? f.cote * c.quantite : 0);
+    return s + (f && typeof f.coteEur === "number" ? f.coteEur * c.quantite : 0);
   }, 0);
-
-  const bilan = $("bilanDeck");
-  bilan.textContent = "";
-  [["Cartes", String(deck.size)],
-   ["Exemplaires", String(nombreTotal(deck))],
-   ["Prime du deck", formaterCote(prime) || "—"]].forEach(([l, v]) => {
-    const bloc = element("div", "chiffre");
-    bloc.appendChild(element("span", "chiffre-valeur", v));
-    bloc.appendChild(element("span", "chiffre-libelle", l));
-    bilan.appendChild(bloc);
-  });
+  bilan($("bilanDeck"), [
+    ["Cartes", String(deck.size)],
+    ["Exemplaires", String(nombreTotal(deck))],
+    ["Valeur", valeur ? "≈ " + euros(valeur) : "—"]
+  ]);
 
   // Les pastilles de couleur : seulement celles présentes dans le deck.
   const zone = $("couleursDeck");
@@ -142,8 +179,8 @@ function rendreDeck() {
   const presentes = new Set();
   cartes.forEach((c) => couleursDe(fiches.get(c.code)).forEach((x) => presentes.add(x)));
   if (presentes.size > 1) {
-    [["", "Toutes"]].concat([...presentes].map((c) => [c, COULEURS[c]])).forEach(([cle, libelle]) => {
-      const p = element("button", "pastille" + (cle ? " couleur-" + cle.toLowerCase() : "") + (filtreCouleur === cle ? " active" : ""), libelle);
+    [["", "Toutes"]].concat([...presentes].map((c) => [c, c])).forEach(([cle, libelle]) => {
+      const p = element("button", "pastille" + (cle ? " couleur-" + COULEURS[cle] : "") + (filtreCouleur === cle ? " active" : ""), libelle);
       p.type = "button";
       p.setAttribute("aria-pressed", filtreCouleur === cle ? "true" : "false");
       p.addEventListener("click", () => { filtreCouleur = cle; rendreDeck(); });
@@ -169,80 +206,106 @@ function rendreDeck() {
   majCompteurs();
 }
 
-// ----- La fiche (avis de recherche qui monte du bas) -----
+// ----- La feuille du bas -----
+
+function ouvrirFeuille(ecran, remplacer) {
+  arreterVisee();
+  if (remplacer) pile = [];
+  pile.push(ecran);
+  $("voile").hidden = false;
+  $("feuille").hidden = false;
+  document.body.classList.add("feuille-ouverte");
+  return rendreFeuille();
+}
+
+async function rendreFeuille() {
+  const ecran = pile[pile.length - 1];
+  codeOuvert = ecran && ecran.type === "fiche" ? ecran.id : null;
+  const zone = $("feuilleContenu");
+  zone.textContent = "";
+  if (pile.length > 1) {
+    const retour = element("button", "retour-feuille", "‹ Retour");
+    retour.type = "button";
+    retour.addEventListener("click", () => { pile.pop(); rendreFeuille(); });
+    zone.appendChild(retour);
+  }
+  if (!ecran) return;
+  if (ecran.type === "fiche") return rendreFiche(zone, ecran);
+  if (ecran.type === "choix") return rendreChoix(zone, ecran);
+  if (ecran.type === "extensions") return rendreExtensions(zone);
+  if (ecran.type === "extension") return rendreExtension(zone, ecran);
+}
+
+function fermerFiche() {
+  pile = [];
+  codeOuvert = null;
+  $("feuille").hidden = true;
+  $("voile").hidden = true;
+  document.body.classList.remove("feuille-ouverte");
+}
+
+// ----- La fiche d'une carte (et de ses variantes) -----
 
 function ligneInfo(table, libelle, valeur) {
   if (valeur === null || valeur === undefined || valeur === "") return;
-  const dt = element("dt", null, libelle);
-  const dd = element("dd", null, String(valeur));
-  table.appendChild(dt);
-  table.appendChild(dd);
+  table.appendChild(element("dt", null, libelle));
+  table.appendChild(element("dd", null, String(valeur)));
 }
 
-function compteur(libelle, valeur, max, moins, plus, note) {
+function compteur(libelle, valeur, moins, plus) {
   const bloc = element("div", "compteur-ligne");
   const texte = element("div", "compteur-texte");
   texte.appendChild(element("span", "compteur-libelle", libelle));
-  if (note) texte.appendChild(element("span", "compteur-note", note));
   bloc.appendChild(texte);
   const cmd = element("div", "stepper");
   const bm = element("button", "stepper-bouton", "−");
   bm.type = "button";
-  bm.setAttribute("aria-label", "Retirer un exemplaire — " + libelle);
+  bm.setAttribute("aria-label", "Retirer un exemplaire");
   bm.disabled = valeur <= 0;
   bm.addEventListener("click", moins);
-  const v = element("span", "stepper-valeur", String(valeur));
   const bp = element("button", "stepper-bouton plus", "+");
   bp.type = "button";
-  bp.setAttribute("aria-label", "Ajouter un exemplaire — " + libelle);
-  bp.disabled = valeur >= max;
+  bp.setAttribute("aria-label", "Ajouter un exemplaire");
   bp.addEventListener("click", plus);
-  cmd.appendChild(bm); cmd.appendChild(v); cmd.appendChild(bp);
+  cmd.appendChild(bm);
+  cmd.appendChild(element("span", "stepper-valeur", String(valeur)));
+  cmd.appendChild(bp);
   bloc.appendChild(cmd);
   return bloc;
 }
 
-async function ouvrirFiche(code, ficheConnue) {
-  arreterVisee();
-  codeOuvert = code;
-  if (ficheConnue) fiches.set(code, ficheConnue);
-  $("voile").hidden = false;
-  $("feuille").hidden = false;
-  document.body.classList.add("feuille-ouverte");
-  rendreFiche();
-  if (!fiches.has(code)) {
-    const f = await ficheCarte(code);
-    if (f) fiches.set(code, f);
-    if (codeOuvert === code) rendreFiche();
-  }
-  $("btnFermerFiche").focus();
+function ouvrirFiche(id, ficheConnue, depuisScan) {
+  if (ficheConnue) fiches.set(ficheConnue.id, ficheConnue);
+  // Depuis le scan, la fiche remplace tout ; depuis une liste, elle s'empile.
+  return ouvrirFeuille({ type: "fiche", id, depuisScan: !!depuisScan }, !!depuisScan || $("feuille").hidden);
 }
 
-function rendreFiche() {
-  const code = codeOuvert;
-  const f = fiches.get(code);
-  const zone = $("feuilleContenu");
-  zone.textContent = "";
+async function rendreFiche(zone, ecran) {
+  const id = ecran.id;
+  let variantes = [];
+  try { variantes = await variantesDe(codeDe(id)); } catch (e) { /* catalogue indisponible */ }
+  variantes.forEach((v) => fiches.set(v.id, v));
+  if (!fiches.has(id) && variantes.length) {
+    // Le scan désigne un numéro : on ouvre sa variante normale.
+    ecran.id = variantes[0].id;
+    return rendreFeuille();
+  }
+  if (codeOuvert !== id && codeOuvert !== null) return;   // l'écran a changé entre-temps
+  const f = fiches.get(id);
 
   const poster = element("article", "poster");
-  couleursDe(f).forEach((c) => poster.classList.add("couleur-" + c.toLowerCase()));
+  couleursDe(f).forEach((c) => poster.classList.add("couleur-" + COULEURS[c]));
   poster.appendChild(element("p", "poster-wanted", "WANTED"));
   const cadre = element("div", "poster-cadre");
-  if (f && f.image) {
-    const img = element("img");
-    img.src = f.image;
-    img.alt = "Carte " + (f.nom || code);
-    cadre.appendChild(img);
-  } else {
-    cadre.appendChild(element("span", "affiche-vide", "☠"));
-  }
+  cadre.appendChild(imageCarte(f, "Carte " + nomDe(id), 600));
   poster.appendChild(cadre);
   poster.appendChild(element("p", "poster-mention", "DEAD OR ALIVE"));
-  const titre = element("h2", "poster-nom", (f && f.nom) || nomDe(code));
+  const titre = element("h2", "poster-nom", nomDe(id));
   titre.id = "ficheNom";
   poster.appendChild(titre);
-  poster.appendChild(element("p", "poster-code", code + (f && f.rarete ? " · " + f.rarete : "")));
-  const cote = f ? formaterCote(f.cote) : null;
+  poster.appendChild(element("p", "poster-code",
+    (f ? f.code : id) + (f && f.rarete ? " · " + f.rarete : "") + (f ? " · " + libelleVariante(f) : "")));
+  const cote = formaterCote(f);
   if (cote) {
     const prime = element("p", "poster-prime");
     prime.appendChild(element("span", "prime-libelle", "Prime"));
@@ -251,59 +314,77 @@ function rendreFiche() {
   }
   zone.appendChild(poster);
 
-  // Le verdict, en premier et en grand : c'est la question qu'on se pose.
-  const possedee = deck.get(code);
+  // Les variantes : chacune est une carte à part, avec son propre compteur.
+  if (variantes.length > 1) {
+    const possedeUne = variantes.some((v) => deck.has(v.id));
+    zone.appendChild(element("p", "variantes-titre",
+      ecran.depuisScan && !possedeUne ? "Plusieurs versions existent : touche la tienne." : "Versions de cette carte"));
+    const ruban = element("div", "variantes");
+    variantes.forEach((v) => {
+      const b = element("button", "variante" + (v.id === id ? " active" : ""));
+      b.type = "button";
+      b.setAttribute("aria-pressed", v.id === id ? "true" : "false");
+      b.setAttribute("aria-label", libelleVariante(v) + (deck.has(v.id) ? ", possédée ×" + deck.get(v.id).quantite : ""));
+      const vignette = element("span", "variante-image");
+      vignette.appendChild(imageCarte(v, "", 160));
+      b.appendChild(vignette);
+      b.appendChild(element("span", "variante-libelle", libelleVariante(v)));
+      if (deck.has(v.id)) b.appendChild(element("span", "variante-badge", "×" + deck.get(v.id).quantite));
+      b.addEventListener("click", () => { ecran.id = v.id; rendreFeuille(); });
+      ruban.appendChild(b);
+    });
+    zone.appendChild(ruban);
+  }
+
+  // Le verdict, en grand : c'est la question qu'on se pose.
+  const possedee = deck.get(id);
   zone.appendChild(element("p", "verdict " + (possedee ? "deja" : "neuve"),
     possedee ? "✓ Déjà dans ton deck — ×" + possedee.quantite : "✦ Nouvelle prise ! Pas encore dans ton deck."));
 
   const nom = (f && f.nom) || (possedee && possedee.nom) || null;
   const q = possedee ? possedee.quantite : 0;
   if (!q) {
-    // Pas encore possédée : une seule action évidente, en grand.
     const ajouter = element("button", "bouton sceau ajout-deck", "⚓ Ajouter à mon deck");
     ajouter.type = "button";
-    ajouter.addEventListener("click", () => modifier(() => fixerQuantite(code, nom, 1)));
+    ajouter.addEventListener("click", () => modifier(() => fixerQuantite(id, nom, 1)));
     zone.appendChild(ajouter);
   } else {
-    // Déjà possédée : le nombre d'exemplaires, à régler d'un pouce.
     const compteurs = element("div", "compteurs");
-    compteurs.appendChild(compteur("⚓ Exemplaires dans mon deck", q, 999,
-      () => modifier(() => fixerQuantite(code, nom, q - 1)),
-      () => modifier(() => fixerQuantite(code, nom, q + 1))));
+    compteurs.appendChild(compteur("⚓ Exemplaires dans mon deck", q,
+      () => modifier(() => fixerQuantite(id, nom, q - 1)),
+      () => modifier(() => fixerQuantite(id, nom, q + 1))));
     zone.appendChild(compteurs);
   }
 
   if (f) {
     const infos = element("dl", "infos");
-    ligneInfo(infos, "Couleur", couleursDe(f).map((c) => COULEURS[c]).join(" / "));
-    ligneInfo(infos, "Type", TYPES[f.type] || f.type);
+    ligneInfo(infos, "Catégorie", f.categorie ? f.categorie.charAt(0) + f.categorie.slice(1).toLowerCase() : "");
+    ligneInfo(infos, "Couleur", f.couleur);
     ligneInfo(infos, "Coût", f.cout);
     ligneInfo(infos, "Vie", f.vie);
     ligneInfo(infos, "Puissance", f.puissance);
     ligneInfo(infos, "Contre", f.contre ? "+" + f.contre : "");
-    ligneInfo(infos, "Attribut", String(f.attribut || "").split(/\s*\/\s*/).map((a) => ATTRIBUTS[a] || a).join(" / "));
-    ligneInfo(infos, "Familles", f.familles);
-    ligneInfo(infos, "Extension", f.nomExtension ? f.nomExtension + " (" + f.extension + ")" : "");
+    ligneInfo(infos, "Attribut", f.attribut);
+    ligneInfo(infos, "Types", f.familles);
+    ligneInfo(infos, "Sortie", f.produit);
     zone.appendChild(infos);
     if (f.effet) zone.appendChild(element("p", "effet", f.effet));
-    zone.appendChild(element("p", "source", "Fiche et cote : optcgapi.com (textes en anglais)."));
+    if (f.declencheur) zone.appendChild(element("p", "effet", "[Déclenchement] " + f.declencheur));
+    zone.appendChild(element("p", "source",
+      cote ? "Cote : prix américain (TCGplayer) converti en euros — il n'existe pas de cote française en accès libre."
+           : "Pas de cote connue pour cette version."));
   } else {
     zone.appendChild(element("p", "note-fiche", "Cette carte n'est pas (encore) dans le catalogue : seul son code est connu."));
   }
 
-  const actions = element("div", "actions-fiche");
-  const autre = element("button", "bouton sceau", "🔭 Repérer une autre carte");
-  autre.type = "button";
-  autre.addEventListener("click", () => { fermerFiche(); montrerVue("scanner"); demarrerSiCameraOuverte(); });
-  actions.appendChild(autre);
-  zone.appendChild(actions);
-}
-
-function fermerFiche() {
-  codeOuvert = null;
-  $("feuille").hidden = true;
-  $("voile").hidden = true;
-  document.body.classList.remove("feuille-ouverte");
+  if (ecran.depuisScan) {
+    const autre = element("button", "bouton sceau", "🔭 Repérer une autre carte");
+    autre.type = "button";
+    autre.addEventListener("click", () => { fermerFiche(); montrerVue("scanner"); demarrerSiCameraOuverte(); });
+    const actions = element("div", "actions-fiche");
+    actions.appendChild(autre);
+    zone.appendChild(actions);
+  }
 }
 
 // Une erreur de la base, dite en clair. La plus probable au premier usage :
@@ -317,7 +398,7 @@ function messageErreur(e) {
   return brut || "Une erreur est survenue.";
 }
 
-// Une écriture, puis la fiche et la liste se redessinent.
+// Une écriture, puis la feuille et la liste se redessinent.
 async function modifier(ecriture) {
   try {
     await ecriture();
@@ -325,61 +406,131 @@ async function modifier(ecriture) {
   } catch (e) {
     alert("Enregistrement impossible : " + messageErreur(e));
   }
-  if (codeOuvert) rendreFiche();
+  if (!$("feuille").hidden) rendreFeuille();
   rendreDeck();
 }
 
 // ----- Choix entre cartes candidates -----
 
 function afficherChoix(candidats) {
-  arreterVisee();
-  codeOuvert = null;
-  candidats.forEach((f) => fiches.set(f.code, f));
-  const zone = $("feuilleContenu");
-  zone.textContent = "";
+  candidats.forEach((f) => fiches.set(f.id, f));
+  return ouvrirFeuille({ type: "choix", candidats }, true);
+}
+
+function rendreChoix(zone, ecran) {
   zone.appendChild(element("h2", "choix-titre", "Laquelle as-tu en main ?"));
   zone.appendChild(element("p", "choix-texte", "La lecture hésite entre ces cartes. Touche la bonne."));
   const grille = element("ul", "mur choix");
-  // Les fiches candidates sont déjà en mémoire (ci-dessus) : le clic d'une
-  // affiche ouvre donc directement la bonne fiche.
-  candidats.forEach((f) => grille.appendChild(affiche(f.code)));
+  ecran.candidats.forEach((f) => grille.appendChild(affiche(f.id, null,
+    () => ouvrirFeuille({ type: "fiche", id: f.id, depuisScan: true }, true))));
   zone.appendChild(grille);
   const aucune = element("button", "bouton secondaire", "Aucune : je réessaie");
   aucune.type = "button";
   aucune.addEventListener("click", () => { fermerFiche(); demarrerSiCameraOuverte(); });
   zone.appendChild(aucune);
-  $("voile").hidden = false;
-  $("feuille").hidden = false;
-  document.body.classList.add("feuille-ouverte");
+}
+
+// ----- Le catalogue : toutes les extensions, puis toutes leurs cartes -----
+
+function ouvrirCatalogue() {
+  return ouvrirFeuille({ type: "extensions" }, true);
+}
+
+// Combien de cartes (variantes) du deck viennent de cette extension.
+function possedeesDans(index, fichier) {
+  let n = 0;
+  deck.forEach((c) => {
+    const ou = index.codes && index.codes[codeDe(c.code)];
+    if (ou && ou.includes(fichier)) n++;
+  });
+  return n;
+}
+
+async function rendreExtensions(zone) {
+  zone.appendChild(element("h2", "choix-titre", "Le registre des extensions"));
+  zone.appendChild(element("p", "choix-texte", "Touche une extension pour voir toutes ses cartes, versions spéciales comprises."));
+  let index;
+  try { index = await chargerIndex(); }
+  catch (e) { zone.appendChild(element("p", "note-fiche", "Le catalogue n'a pas pu être chargé.")); return; }
+  // Regroupées par famille de produits, dans l'ordre de l'index (le plus récent d'abord).
+  const groupes = new Map();
+  index.series.forEach((s) => {
+    const g = /DECK/i.test(s.categorie) ? "Decks de démarrage" : s.categorie === "CARTES DON!!" ? "Cartes DON!!"
+      : /promo|autres/i.test(s.nom) ? "Promos et autres" : s.categorie.charAt(0) + s.categorie.slice(1).toLowerCase() + "s";
+    if (!groupes.has(g)) groupes.set(g, []);
+    groupes.get(g).push(s);
+  });
+  // Les boosters d'abord : c'est là que sont la plupart des cartes.
+  const ORDRE = ["Boosters", "Extra boosters", "Premium boosters", "Decks de démarrage", "Promos et autres", "Cartes DON!!"];
+  const rang = (g) => (ORDRE.indexOf(g) === -1 ? ORDRE.length : ORDRE.indexOf(g));
+  [...groupes.entries()].sort((a, b) => rang(a[0]) - rang(b[0])).forEach(([titre, liste]) => {
+    zone.appendChild(element("h3", "groupe-extensions", titre));
+    const ul = element("ul", "extensions");
+    liste.forEach((s) => {
+      const li = element("li");
+      const b = element("button", "extension");
+      b.type = "button";
+      b.appendChild(element("span", "extension-code", s.code));
+      b.appendChild(element("span", "extension-nom", s.nom));
+      const n = possedeesDans(index, s.fichier);
+      b.appendChild(element("span", "extension-nb", (n ? n + " / " : "") + s.nb));
+      b.addEventListener("click", () => ouvrirFeuille({ type: "extension", fichier: s.fichier, titre: s.code + " — " + s.nom, filtre: "" }));
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+    zone.appendChild(ul);
+  });
+}
+
+async function rendreExtension(zone, ecran) {
+  zone.appendChild(element("h2", "choix-titre", ecran.titre));
+  const champ = element("input", "filtre");
+  champ.type = "search";
+  champ.placeholder = "Numéro ou nom (ex. 061, Icebarg)";
+  champ.setAttribute("aria-label", "Filtrer les cartes de l'extension");
+  champ.value = ecran.filtre;
+  zone.appendChild(champ);
+  const grille = element("ul", "mur");
+  zone.appendChild(grille);
+  let cartes;
+  try { cartes = await chargerSerie(ecran.fichier); }
+  catch (e) { grille.appendChild(element("li", "vide", "Cette extension n'a pas pu être chargée.")); return; }
+  cartes.forEach((f) => fiches.set(f.id, f));
+  const dessiner = () => {
+    grille.textContent = "";
+    const q = normaliserTexte(champ.value);
+    const visibles = cartes.filter((f) => !q || normaliserTexte(f.id + " " + f.nom).includes(q));
+    if (!visibles.length) grille.appendChild(element("li", "vide", "Aucune carte ne correspond."));
+    visibles.forEach((f) => grille.appendChild(affiche(f.id, deck.has(f.id) ? "×" + deck.get(f.id).quantite : null)));
+  };
+  champ.addEventListener("input", () => { ecran.filtre = champ.value; dessiner(); });
+  dessiner();
 }
 
 // ----- Ce que donne une lecture -----
 
 function traiterIdentification(r) {
   if (!r) return false;
-  if (r.certain) { vibrer(); ouvrirFiche(r.code, r.fiche); return true; }
+  if (r.certain) { vibrer(); ouvrirFiche(r.code, null, true); return true; }
   if (r.candidats && r.candidats.length) { vibrer(); afficherChoix(r.candidats); return true; }
-  if (r.code) { ouvrirFiche(r.code, null); return true; }
+  if (r.code) { ouvrirFiche(r.code, null, true); return true; }
   return false;
 }
 
-// Lecture complète (photo, ou appui sur le déclencheur).
+// Lecture complète (photo, ou appui sur le déclencheur) : toutes les passes
+// si besoin, mais on s'arrête dès que la carte est identifiée.
 async function lireCompletement(source, cadre) {
   arreterVisee();
   $("btnCapturer").disabled = true;
   dire("");
   etat("Lecture de la carte…");
   try {
-    if (mesurerNettete(source, cadre) < SEUIL_NETTETE) {
-      etat("Image un peu floue… je tente quand même.");
-    }
-    const r = await identifierCarte(await lireTextes(source, cadre, false));
+    if (mesurerNettete(source, cadre) < SEUIL_NETTETE) etat("Image un peu floue… je tente quand même.");
+    const r = await reconnaitreCarte(source, cadre, false);
+    etat("");
     if (!traiterIdentification(r)) {
-      etat("");
-      dire("Carte non reconnue. Plus de lumière, moins de reflets, la carte bien dans le cadre — ou cherche-la par son code.", "erreur");
+      dire("Carte non reconnue. Plus de lumière, moins de reflets, la carte bien dans le cadre — ou passe par « Catalogue ».", "erreur");
       demarrerSiCameraOuverte();
-    } else {
-      etat("");
     }
   } catch (e) {
     etat("");
@@ -403,9 +554,7 @@ function cadreVideo() {
 // Place le guide, et dimensionne la longue-vue aux proportions EXACTES de la
 // vidéo : c'est ce qui garantit que le cadre affiché correspond à la zone lue.
 // Sa largeur est bornée pour que la vidéo ET la barre de boutons tiennent à
-// l'écran : une caméra en portrait (9:16) donnerait sinon une longue-vue plus
-// haute que le téléphone, et le déclencheur passerait sous la ligne de
-// flottaison.
+// l'écran.
 const PLACE_HORS_VIDEO = 300;   // en-tête, état, boutons, barre du bas (px)
 function placerGuide() {
   const flux = $("flux");
@@ -443,7 +592,7 @@ async function regagnerLaMiseAuPoint(x, y) {
 
 async function ouvrirCamera() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    dire("La caméra n'est pas accessible ici. Utilise « Photo » ou « Chercher ».", "attention");
+    dire("La caméra n'est pas accessible ici. Utilise « Photo » ou « Catalogue ».", "attention");
     return;
   }
   try {
@@ -463,9 +612,11 @@ async function ouvrirCamera() {
     $("cadreCamera").classList.add("ouverte");
     regagnerLaMiseAuPoint();
     dire("");
+    // Le moteur OCR se charge pendant que l'on cadre la carte.
+    moteurOCR().catch(() => {});
     boucleVisee();
   } catch (e) {
-    dire("Caméra refusée ou indisponible (" + (e.name || "erreur") + "). Utilise « Photo » ou « Chercher ».", "erreur");
+    dire("Caméra refusée ou indisponible (" + (e.name || "erreur") + "). Utilise « Photo » ou « Catalogue ».", "erreur");
   }
 }
 
@@ -494,14 +645,18 @@ function demarrerSiCameraOuverte() {
   if (streamCamera && !viseeActive) boucleVisee();
 }
 
-// La visée en direct : on lit la carte cadrée en boucle, et l'on s'arrête dès
-// qu'elle est reconnue. Une image floue est sautée sans la passer à l'OCR.
+const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// La visée en direct : on lit la carte cadrée en boucle, passe par passe, et
+// l'on s'arrête dès qu'elle est reconnue — souvent à la première passe.
+// Une image floue est sautée sans la passer à l'OCR.
 async function boucleVisee() {
   if (viseeActive) return;
   viseeActive = true;
   $("cadreCamera").classList.add("cherche");
   let hesitations = 0;
-  while (viseeActive && streamCamera && !$("vue-scanner").hidden && $("feuille").hidden) {
+  const continuer = () => viseeActive && !!streamCamera && $("feuille").hidden;
+  while (continuer() && !$("vue-scanner").hidden) {
     const flux = $("flux");
     if (flux.readyState < 2 || !flux.videoWidth) { await attendre(200); continue; }
     const cadre = cadreVideo();
@@ -513,13 +668,13 @@ async function boucleVisee() {
     etat("Recherche de la carte…");
     let r = null;
     try {
-      r = await identifierCarte(await lireTextes(flux, cadre, true));
+      r = await reconnaitreCarte(flux, cadre, true, continuer);
     } catch (e) {
       etat("");
       dire(e.message, "erreur");
       break;
     }
-    if (!viseeActive) break;
+    if (!continuer()) break;
     if (r && r.certain) { traiterIdentification(r); break; }
     // Des candidates deux fois de suite : on laisse l'utilisateur choisir.
     if (r && r.candidats && r.candidats.length) {
@@ -534,8 +689,6 @@ async function boucleVisee() {
   viseeActive = false;
   $("cadreCamera").classList.remove("cherche");
 }
-
-const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function toucherPourFaireLePoint(evenement) {
   const flux = $("flux");
@@ -572,56 +725,6 @@ async function photoChoisie(evenement) {
   }
 }
 
-// ----- Recherche par code ou par nom -----
-
-let _minuterieRecherche = null;
-
-function basculerRecherche() {
-  const f = $("formCode");
-  f.hidden = !f.hidden;
-  if (!f.hidden) $("champCode").focus();
-}
-
-function suggestionsVides(texte) {
-  const ul = $("suggestions");
-  ul.textContent = "";
-  if (texte) ul.appendChild(element("li", "suggestion-info", texte));
-}
-
-async function chercher() {
-  const saisie = $("champCode").value.trim();
-  const code = lireCode(saisie);
-  if (code) { suggestionsVides(""); ouvrirFiche(code); return; }
-  if (saisie.length < 3) { suggestionsVides(saisie ? "Encore quelques lettres…" : ""); return; }
-  suggestionsVides("Recherche dans le catalogue…");
-  const catalogue = await chargerToutLeCatalogue();
-  if ($("champCode").value.trim() !== saisie) return;   // la saisie a changé entre-temps
-  const q = normaliserTexte(saisie);
-  const trouvees = [...catalogue.values()]
-    .filter((f) => normaliserTexte(f.nom).includes(q) || f.code.toLowerCase().includes(q))
-    .slice(0, 12);
-  const ul = $("suggestions");
-  ul.textContent = "";
-  if (!trouvees.length) { suggestionsVides("Aucune carte trouvée."); return; }
-  trouvees.forEach((f) => {
-    const li = element("li");
-    const b = element("button", "suggestion");
-    b.type = "button";
-    if (f.image) {
-      const img = element("img");
-      img.src = f.image; img.alt = ""; img.loading = "lazy";
-      b.appendChild(img);
-    }
-    const t = element("span", "suggestion-texte");
-    t.appendChild(element("strong", null, f.nom));
-    t.appendChild(element("span", null, f.code + (deck.get(f.code) ? " · ✓ ×" + deck.get(f.code).quantite : "")));
-    b.appendChild(t);
-    b.addEventListener("click", () => ouvrirFiche(f.code, f));
-    li.appendChild(b);
-    ul.appendChild(li);
-  });
-}
-
 // ----- Démarrage -----
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -633,12 +736,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("btnCapturer").addEventListener("click", capturer);
   $("flux").addEventListener("click", toucherPourFaireLePoint);
   $("fichierPhoto").addEventListener("change", photoChoisie);
-  $("btnRecherche").addEventListener("click", basculerRecherche);
-  $("formCode").addEventListener("submit", (e) => { e.preventDefault(); chercher(); });
-  $("champCode").addEventListener("input", () => {
-    clearTimeout(_minuterieRecherche);
-    _minuterieRecherche = setTimeout(chercher, 350);
-  });
+  $("btnCatalogue").addEventListener("click", ouvrirCatalogue);
   $("filtreDeck").addEventListener("input", rendreDeck);
   $("btnFermerFiche").addEventListener("click", () => { fermerFiche(); demarrerSiCameraOuverte(); });
   $("voile").addEventListener("click", () => { fermerFiche(); demarrerSiCameraOuverte(); });

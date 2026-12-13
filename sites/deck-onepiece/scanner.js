@@ -83,7 +83,11 @@ function moteurOCR() {
   _workerEnCours = Tesseract.createWorker("eng", 1, {
     langPath: "https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int/",
     logger: () => {}
-  }).then((w) => { _worker = w; return w; });
+  }).then(async (w) => {
+    await w.setParameters({ tessedit_pageseg_mode: "11" });
+    _worker = w;
+    return w;
+  });
   return _workerEnCours;
 }
 
@@ -187,30 +191,48 @@ function echelleZone(source, r0, base) {
 // et le vote entre les lectures décide.
 const FACTEURS_AGRANDISSEMENT_CODE = [0.75, 1, 1.25];
 
-// Lit les textes utiles d'une carte : renvoie la liste brute des lectures
-// (textes et mots), à passer à identifierCarte (cartes.js). `rapide` : visée
-// en direct, une passe par zone utile au lieu de toutes.
-async function lireTextes(source, cadre, rapide) {
-  const moteur = await moteurOCR();
-  await moteur.setParameters({ tessedit_pageseg_mode: "11" });
-  const lectures = [];
-  const base = cadre || { x0: 0, y0: 0, x1: 1, y1: 1 };
-  for (const z of ZONES_LECTURE) {
-    if (rapide && !z.rapide) continue;
-    const r0 = composerZone(base, z);
-    const echelle = echelleZone(source, r0, z.echelle);
-    const facteurs = z.multi && !rapide ? FACTEURS_AGRANDISSEMENT_CODE : [1];
-    const inverses = z.inverses || [false];
-    for (const f of facteurs) {
-      for (const inv of inverses) {
-        const e = Math.min(4, Math.max(1, echelle * f));
-        const zone = zoneCode(source, r0.x0, r0.y0, r0.x1, r0.y1, e, z.seuil, inv);
-        const r = await moteur.recognize(zone);
-        lectures.push(r.data.text);
-        (r.data.words || []).forEach((w) => lectures.push(w.text));
-      }
-    }
+// Les passes de lecture, DANS L'ORDRE où elles rapportent le plus. Chaque
+// lecture OCR coûte environ une seconde, quelle que soit la taille de l'image
+// (mesuré) : c'est leur NOMBRE qui fait la lenteur. On lit donc d'abord ce qui
+// identifie le plus souvent la carte à lui seul, et l'on s'arrête dès que
+// c'est certain (voir reconnaitreCarte, dans cartes.js).
+//
+//   1. le coin du code (« OP18-044 »), souvent suffisant à lui seul ;
+//   2. le nom, écrit en blanc sur le bandeau : lu en inversé ;
+//   3. le pied de carte en normal (types, code) ;
+//   puis, pour une lecture complète seulement, le code à d'autres
+//   agrandissements et la carte entière (puissance).
+function passesLecture(rapide) {
+  const z = (nom) => ZONES_LECTURE.find((x) => x.nom === nom);
+  const passes = [
+    { zone: z("code"), facteur: 1, inverse: false },
+    { zone: z("pied"), facteur: 1, inverse: true },
+    { zone: z("pied"), facteur: 1, inverse: false }
+  ];
+  if (!rapide) {
+    FACTEURS_AGRANDISSEMENT_CODE.filter((f) => f !== 1)
+      .forEach((f) => passes.push({ zone: z("code"), facteur: f, inverse: false }));
+    passes.push({ zone: z("carte"), facteur: 1, inverse: false });
   }
+  return passes;
+}
+
+// Une passe : la zone découpée, agrandie, seuillée, puis lue. Renvoie les
+// textes lus (le texte entier, puis chaque mot).
+async function lirePasse(source, cadre, passe) {
+  const moteur = await moteurOCR();
+  const base = cadre || { x0: 0, y0: 0, x1: 1, y1: 1 };
+  const r0 = composerZone(base, passe.zone);
+  const e = Math.min(4, Math.max(1, echelleZone(source, r0, passe.zone.echelle) * passe.facteur));
+  const zone = zoneCode(source, r0.x0, r0.y0, r0.x1, r0.y1, e, passe.zone.seuil, passe.inverse);
+  const r = await moteur.recognize(zone);
+  return [r.data.text].concat((r.data.words || []).map((w) => w.text));
+}
+
+// Toutes les passes, sans s'arrêter (pour reconnaitreCode et les bancs).
+async function lireTextes(source, cadre, rapide) {
+  const lectures = [];
+  for (const p of passesLecture(rapide)) lectures.push(...await lirePasse(source, cadre, p));
   return lectures;
 }
 
