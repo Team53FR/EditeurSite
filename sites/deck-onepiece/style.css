@@ -280,6 +280,7 @@ input:focus { outline: 3px solid var(--or); outline-offset: 1px; }
   font-weight: 700;
   font-size: .85rem;
 }
+.pastilles-couleur:empty { display: none; }
 .pastille.active { background: var(--or); color: var(--bois-fonce); }
 .pastille[class*="couleur-"]::before {
   content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;

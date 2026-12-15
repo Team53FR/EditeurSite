@@ -18,6 +18,7 @@ let viseeActive = false;
 let codeOuvert = null;           // la variante affichée dans la fiche
 const fiches = new Map();        // id de variante -> fiche du catalogue
 let filtreCouleur = "";
+let filtreRarete = "";
 
 // La feuille du bas garde une petite pile d'écrans, pour revenir en arrière :
 // extensions -> cartes d'une extension -> fiche.
@@ -26,6 +27,14 @@ let pile = [];
 // Les couleurs du jeu, telles qu'écrites sur les cartes françaises, et la
 // classe CSS qui les dessine.
 const COULEURS = { Rouge: "red", Vert: "green", Bleu: "blue", Violet: "purple", Noir: "black", Jaune: "yellow" };
+
+// Les raretés, dans l'ordre où on les propose. Le catalogue écrit « SP CARD »,
+// « SP R », « SR SP »… : toutes les spéciales sont regroupées sous « SP ».
+const RARETES = [
+  ["C", "Commune"], ["UC", "Peu commune"], ["R", "Rare"], ["SR", "Super rare"],
+  ["SEC", "Secrète"], ["L", "Leader"], ["P", "Promo"], ["SP", "Spéciale"],
+  ["TR", "Treasure"], ["DON!!", "DON!!"]
+];
 
 // ----- Petits outils -----
 
@@ -46,6 +55,13 @@ function etat(texte) { $("etatScan").textContent = texte || ""; }
 
 function couleursDe(fiche) {
   return String((fiche && fiche.couleur) || "").split(/[\s/]+/).filter((c) => COULEURS[c]);
+}
+
+// La famille de rareté d'une fiche, ou "" si elle n'en porte pas.
+function rareteDe(fiche) {
+  const r = String((fiche && fiche.rarete) || "").trim();
+  if (!r) return "";
+  return /SP/.test(r) ? "SP" : r;
 }
 
 const euros = (n) => n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
@@ -190,9 +206,32 @@ function rendreDeck() {
     filtreCouleur = "";
   }
 
+  // Les pastilles de rareté : seulement celles présentes dans le deck, avec
+  // le nombre de cartes de chacune.
+  const zoneRarete = $("raretesDeck");
+  zoneRarete.textContent = "";
+  const parRarete = new Map();
+  cartes.forEach((c) => {
+    const r = rareteDe(fiches.get(c.code));
+    if (r) parRarete.set(r, (parRarete.get(r) || 0) + 1);
+  });
+  const raretes = RARETES.filter(([cle]) => parRarete.has(cle));
+  if (raretes.length > 1) {
+    [["", "Toutes raretés", cartes.length]].concat(raretes.map(([cle, nom]) => [cle, nom, parRarete.get(cle)])).forEach(([cle, libelle, n]) => {
+      const p = element("button", "pastille pastille-rarete" + (filtreRarete === cle ? " active" : ""), libelle + (cle ? " · " + n : ""));
+      p.type = "button";
+      p.setAttribute("aria-pressed", filtreRarete === cle ? "true" : "false");
+      p.addEventListener("click", () => { filtreRarete = cle; rendreDeck(); });
+      zoneRarete.appendChild(p);
+    });
+  } else {
+    filtreRarete = "";
+  }
+
   const filtre = $("filtreDeck").value.trim().toLowerCase();
   const visibles = cartes.filter((c) => {
     if (filtreCouleur && !couleursDe(fiches.get(c.code)).includes(filtreCouleur)) return false;
+    if (filtreRarete && rareteDe(fiches.get(c.code)) !== filtreRarete) return false;
     if (!filtre) return true;
     return c.code.toLowerCase().includes(filtre) || nomDe(c.code).toLowerCase().includes(filtre);
   });
